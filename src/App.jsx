@@ -306,6 +306,7 @@ function App() {
   const [budgetError, setBudgetError] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [moneyModalOpen, setMoneyModalOpen] = useState(false)
+  const [otherSpendingsOpen, setOtherSpendingsOpen] = useState(false)
   const [moneyModalType, setMoneyModalType] = useState('transaction')
   const [editingTransactionId, setEditingTransactionId] = useState(null)
   const [editingCommitmentId, setEditingCommitmentId] = useState(null)
@@ -1068,7 +1069,18 @@ function App() {
   const remainingMonthlyEmi = emiPaymentTotals.reduce((total, payment) => total + payment.remaining, 0)
   const totalIncome = monthTransactions.filter((entry) => entry.type === 'Income').reduce((total, entry) => total + Number(entry.amount), 0)
   const totalOutgoings = monthTransactions.filter((entry) => entry.type !== 'Income').reduce((total, entry) => total + Number(entry.amount), 0)
-  const remainingMonthlyBalance = totalIncome - totalOutgoings
+  const balanceOutgoings = monthTransactions
+    .filter((entry) => entry.type !== 'Income' && !['Cash spent', 'Credit card payment'].includes(entry.category))
+    .reduce((total, entry) => total + Number(entry.amount), 0)
+  const remainingMonthlyBalance = totalIncome - balanceOutgoings
+  const spendingDetailsEntries = monthTransactions.filter((entry) => entry.type !== 'Income')
+  const spendingDetailsGroups = Object.values(spendingDetailsEntries.reduce((groups, entry) => {
+    const category = entry.category || (entry.type === 'Card repayment' ? 'Card repayment' : 'Other spending')
+    groups[category] = groups[category] || { name: category, total: 0, entries: [] }
+    groups[category].total += Number(entry.amount) || 0
+    groups[category].entries.push(entry)
+    return groups
+  }, {})).sort((first, second) => second.total - first.total)
   const monthlyBudget = Number(monthlyBudgets[selectedMonthKey]) || 0
   const budgetRemaining = monthlyBudget - totalOutgoings
   const budgetProgress = monthlyBudget > 0 ? Math.min((totalOutgoings / monthlyBudget) * 100, 100) : 0
@@ -4222,7 +4234,7 @@ function App() {
               <div className="dashboard-stat-grid">
                 <article className="dashboard-stat"><span>INCOME</span><strong>{formatMoney(totalIncome)}</strong><small>{monthTransactions.filter((entry) => entry.type === 'Income').length} entries</small></article>
                 <article className="dashboard-stat"><span>SPENDING</span><strong>{formatMoney(totalOutgoings)}</strong><small>{monthTransactions.filter((entry) => entry.type !== 'Income').length} entries</small></article>
-                <article className={`dashboard-stat${remainingMonthlyBalance < 0 ? ' dashboard-stat-negative' : ''}`}><span>NET CASH FLOW</span><strong>{formatMoney(remainingMonthlyBalance)}</strong><small>{remainingMonthlyBalance >= 0 ? 'Income minus spending' : 'Spending exceeds income'}</small></article>
+                <article className={`dashboard-stat${remainingMonthlyBalance < 0 ? ' dashboard-stat-negative' : ''}`}><span>NET CASH FLOW</span><strong>{formatMoney(remainingMonthlyBalance)}</strong><small>Excludes cash and credit card payments</small></article>
                 <article className="dashboard-stat"><span>MONTHLY COMMITMENTS</span><strong>{formatMoney(monthlyCommitments)}</strong><small>EMIs, subscriptions, SIPs & chit funds</small></article>
               </div>
 
@@ -4265,8 +4277,8 @@ function App() {
             <div className="money-month-heading"><span className="section-kicker">SELECTED MONTH · INR ₹</span><h2>{monthNames[selectedMonth]} {selectedYear}</h2></div>
             <div className="money-summary-grid">
               <article className="money-summary money-summary-income"><span><Icon name="income" size={18} /></span><div><small>{monthNames[selectedMonth].toUpperCase()} {selectedYear} · INCOME</small><strong>{formatMoney(totalIncome)}</strong><em>{monthTransactions.filter((entry) => entry.type === 'Income').length} income entries</em></div></article>
-              <article className="money-summary money-summary-spend"><span><Icon name="expense" size={18} /></span><div><small>{monthNames[selectedMonth].toUpperCase()} {selectedYear} · SPENDING</small><strong>{formatMoney(totalOutgoings)}</strong><em>All payment sources</em></div></article>
-              <article className={`money-summary money-summary-balance${remainingMonthlyBalance < 0 ? ' money-summary-balance-negative' : ''}`}><span><Icon name={remainingMonthlyBalance < 0 ? 'expense' : 'income'} size={18} /></span><div><small>REMAINING BALANCE</small><strong>{formatMoney(remainingMonthlyBalance)}</strong><em>Income minus spending</em></div></article>
+              <article className="money-summary money-summary-spend"><span><Icon name="expense" size={18} /></span><button type="button" className="spending-details-trigger" onClick={() => setOtherSpendingsOpen(true)}><small>{monthNames[selectedMonth].toUpperCase()} {selectedYear} · SPENDING DETAILS</small><strong>{formatMoney(totalOutgoings)}</strong></button></article>
+              <article className={`money-summary money-summary-balance${remainingMonthlyBalance < 0 ? ' money-summary-balance-negative' : ''}`}><span><Icon name={remainingMonthlyBalance < 0 ? 'expense' : 'income'} size={18} /></span><div><small>REMAINING BALANCE</small><strong>{formatMoney(remainingMonthlyBalance)}</strong><em>Excludes cash and credit card payments</em></div></article>
             </div>
 
             <div className="money-content-grid">
@@ -5151,6 +5163,25 @@ function App() {
           <button type="button" className="modal-close" onClick={() => setProfileAvatarPreviewOpen(false)} aria-label="Close photo preview"><Icon name="close" size={18} /></button>
           <img src={profileAvatar} alt={`${profileUser?.user_metadata?.full_name || profileUser?.user_metadata?.name || 'Your'} profile photo`} />
           <button type="button" className="primary-button" onClick={() => { setProfileAvatarPreviewOpen(false); profileAvatarInputRef.current?.click() }}><Icon name="edit" size={15} /> Change photo</button>
+        </section>
+      </div>}
+      {otherSpendingsOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setOtherSpendingsOpen(false) }}>
+        <section className="idea-modal spending-details-modal" role="dialog" aria-modal="true" aria-labelledby="other-spendings-title">
+          <button type="button" className="modal-close" onClick={() => setOtherSpendingsOpen(false)} aria-label="Close spending details"><Icon name="close" size={18} /></button>
+          <div className="modal-mark money-modal-mark"><Icon name="expense" size={21} /></div>
+          <span className="section-kicker">{monthNames[selectedMonth].toUpperCase()} {selectedYear} · PAYMENT MODES</span>
+          <h2 id="other-spendings-title">Spending details</h2>
+          <p>All payment spending, grouped by payment mode. Only spending affects the categories shown here; cash and other non-UPI payments do not reduce your income-account balance.</p>
+          <div className="other-spendings-list">
+            {spendingDetailsGroups.map((group) => <section className="other-spending-group" key={group.name}>
+              <div className="other-spending-group-heading"><strong>{group.name}</strong><strong>{formatMoney(group.total)}</strong></div>
+              {group.entries.map((entry) => <div className="other-spending-entry" key={entry.id}>
+                <span>{entry.reason || entry.name}</span>
+                <span>{formatMoney(Number(entry.amount))}</span>
+              </div>)}
+            </section>)}
+            {spendingDetailsGroups.length === 0 && <p className="dashboard-empty">No spending entries for this month yet.</p>}
+          </div>
         </section>
       </div>}
       {moneyModalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setMoneyModalOpen(false) }}>
