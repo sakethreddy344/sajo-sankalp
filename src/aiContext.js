@@ -16,16 +16,23 @@ function summarizeMoney(data, monthKey, includeHistory) {
   const monthlyTotals = transactions.reduce((totals, entry) => {
     const month = entry.date?.slice(0, 7)
     if (!month) return totals
-    totals[month] = totals[month] || { income: 0, spending: 0, entries: 0 }
+    totals[month] = totals[month] || { income: 0, spending: 0, unionBankSpending: 0, entries: 0 }
     totals[month].entries += 1
     if (entry.type === 'Income') totals[month].income += amount(entry.amount)
+    else if (entry.category === 'Union Bank') totals[month].unionBankSpending += amount(entry.amount)
     else totals[month].spending += amount(entry.amount)
     return totals
   }, {})
   const monthEntries = transactions.filter((entry) => entry.date?.slice(0, 7) === monthKey)
   const categoryTotals = monthEntries.reduce((totals, entry) => {
-    if (entry.type === 'Income') return totals
-    const category = text(entry.category, 80) || 'Other spending'
+    if (entry.type === 'Income' || entry.category === 'Union Bank') return totals
+    const category = text(entry.spendingCategory, 80) || text(entry.category, 80) || 'Other spending'
+    totals[category] = (totals[category] || 0) + amount(entry.amount)
+    return totals
+  }, {})
+  const unionBankCategoryTotals = monthEntries.reduce((totals, entry) => {
+    if (entry.type === 'Income' || entry.category !== 'Union Bank') return totals
+    const category = text(entry.reason, 80) || text(entry.name, 80)
     totals[category] = (totals[category] || 0) + amount(entry.amount)
     return totals
   }, {})
@@ -37,6 +44,7 @@ function summarizeMoney(data, monthKey, includeHistory) {
       Object.entries(monthlyTotals).sort(([first], [second]) => second.localeCompare(first)).slice(0, 12),
     ),
     selectedMonthCategoryTotals: categoryTotals,
+    selectedMonthUnionBankSpendings: unionBankCategoryTotals,
     selectedMonthEntryCount: monthEntries.length,
     selectedMonthEntries: recentItems(monthEntries, 60).map((entry) => ({
       date: text(entry.date, 20),
@@ -44,6 +52,7 @@ function summarizeMoney(data, monthKey, includeHistory) {
       reason: text(entry.reason, 80),
       type: text(entry.type, 30),
       category: text(entry.category, 60),
+      spendingCategory: text(entry.spendingCategory, 60),
       amount: amount(entry.amount),
       card: text(entry.cardName, 60),
     })),
@@ -58,6 +67,7 @@ function summarizeMoney(data, monthKey, includeHistory) {
       reason: text(entry.reason, 80),
       type: text(entry.type, 30),
       category: text(entry.category, 60),
+      spendingCategory: text(entry.spendingCategory, 60),
       amount: amount(entry.amount),
       card: text(entry.cardName, 60),
     })) : [],

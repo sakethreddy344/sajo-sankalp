@@ -5,6 +5,7 @@ const sourceToDatabase = {
   'Card repayment': 'card_repayment',
   'EMI payment': 'emi',
   'Other spending': 'other',
+  'Union Bank': 'union_bank',
 }
 
 const sourceFromDatabase = Object.fromEntries(
@@ -40,6 +41,7 @@ export function toMoneyEntryRow(entry, cards, emis, userId) {
     payment_source: paymentSource,
     amount: entry.amount,
     entry_date: entry.date,
+    spending_category: entry.type === 'Income' ? null : entry.spendingCategory || null,
     card_id: card?.id || null,
     emi_id: emi?.id || null,
     holding_id: entry.holdingId || null,
@@ -58,6 +60,7 @@ export function fromMoneyEntryRow(row, cards) {
     date: row.entry_date,
     type: row.entry_type === 'income' ? 'Income' : 'Spending',
     category,
+    spendingCategory: row.spending_category || '',
     cardName: linkedCard?.name || '',
     cardId: row.card_id || '',
     emiId: row.emi_id || '',

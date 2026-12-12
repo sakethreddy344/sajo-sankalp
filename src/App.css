@@ -2110,6 +2110,45 @@
   font-weight: 700;
 }
 
+.monthly-note-link {
+  margin-left: auto;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: #60866a;
+  cursor: pointer;
+  font-size: 10px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.monthly-note-panel {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+}
+
+.monthly-note-panel label {
+  color: #59695d;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.monthly-note-panel textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 9px;
+  border: 1px solid #e6ebe3;
+  border-radius: 7px;
+  background: #fbfcfa;
+  color: #425348;
+  font: inherit;
+  font-size: 11px;
+  resize: vertical;
+}
+
+.monthly-note-panel .primary-button { justify-self: start; }
+
 .money-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2142,6 +2181,7 @@
 .transaction-income { background: #eaf3e9; color: #588363; }
 .money-summary-spend > span,
 .transaction-spend { background: #fbf0e8; color: #bc8157; }
+.money-summary-union-bank > span { background: #eef2f8; color: #667da2; }
 .transaction-repayment { background: #eff0f8; color: #797da8; }
 .money-summary-balance > span { background: #eaf3e9; color: #588363; }
 .money-summary-balance-negative > span { background: #fbf0e8; color: #bc8157; }
@@ -2229,6 +2269,59 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.other-spending-entry-detail {
+  display: grid;
+  gap: 3px;
+}
+
+.other-spending-entry-detail strong {
+  color: #526057;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.other-spending-entry-detail small {
+  color: #89938b;
+  font-size: 9px;
+}
+
+.union-bank-spendings {
+  padding: 15px 17px;
+}
+
+.union-bank-spendings .section-heading {
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.union-bank-spendings .section-heading h2 {
+  margin: 3px 0 0;
+  color: #405248;
+  font-family: var(--serif);
+  font-size: 14px;
+}
+
+.union-bank-spendings .section-heading > strong {
+  color: #34443a;
+  font-family: var(--serif);
+  font-size: 17px;
+}
+
+.union-bank-category-list {
+  display: grid;
+  gap: 7px;
+}
+
+.union-bank-category-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #849087;
+  font-size: 10px;
+}
+
+.union-bank-category-row strong { color: #58685d; }
 
 .money-content-grid {
   display: grid;
@@ -3149,8 +3242,11 @@
 .trip-money-title { display: grid; min-width: 0; gap: 3px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left; }
 .trip-money-title:hover strong { color: #356a3e; }
 .trip-money-title:focus-visible { border-radius: 3px; outline: 2px solid #a6c2a6; outline-offset: 3px; }
-.trip-money-title strong { overflow-wrap: anywhere; color: #435047; font-size: 10px; }
+.trip-money-title-main { display: flex; min-width: 0; align-items: center; gap: 6px; }
+.trip-money-title-main strong { min-width: 0; overflow: hidden; color: #435047; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .trip-money-title span { color: #89938b; font-size: 8px; }
+.trip-money-title .trip-date-badge { width: max-content; max-width: 100%; flex: 0 0 auto; padding: 4px 7px; border: 1px solid #d5e8dc; border-radius: 999px; background: #eaf5ee; color: #3c7455; font-size: 8px; font-weight: 700; white-space: nowrap; }
+.trip-money-title .trip-date-badge-unset { border-color: #e6e9e5; background: #f4f5f3; color: #89938b; }
 .trip-money-total { padding: 5px 7px; border: 1px solid #dcebd9; border-radius: 6px; background: #f0f7ee; color: #356a3e; font-size: 9px; font-weight: 700; white-space: nowrap; }
 .trip-money-expenses { display: grid; margin-top: 8px; border-top: 1px solid #f0f1ee; }
 .trip-money-expense { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; padding: 7px 2px; border-bottom: 1px solid #f3f4f1; }
@@ -4571,6 +4667,67 @@
 
 .dashboard-category-track > span {
   background: #82a886;
+}
+
+.dashboard-category-table-wrap {
+  overflow-x: auto;
+}
+
+.dashboard-category-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #68766b;
+  font-size: 10px;
+  text-align: left;
+}
+
+.dashboard-category-table th,
+.dashboard-category-table td {
+  padding: 9px 7px;
+  border-bottom: 1px solid #edf0eb;
+}
+
+.dashboard-category-table thead th {
+  color: #929b93;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.dashboard-category-table tbody th {
+  font-weight: 500;
+}
+
+.dashboard-category-table tbody td:nth-child(2),
+.dashboard-category-table tfoot td:nth-child(2) {
+  color: #47574b;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dashboard-category-table th:last-child,
+.dashboard-category-table td:last-child {
+  width: 110px;
+}
+
+.dashboard-category-table tfoot th,
+.dashboard-category-table tfoot td {
+  border-bottom: 0;
+  color: #47574b;
+  font-weight: 700;
+}
+
+.dashboard-category-share {
+  display: grid;
+  grid-template-columns: 30px minmax(36px, 1fr);
+  align-items: center;
+  gap: 7px;
+  color: #77827a;
+  font-size: 9px;
+}
+
+.dashboard-category-share .dashboard-category-track {
+  height: 6px;
 }
 
 .dashboard-cashflow-chart {

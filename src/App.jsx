@@ -8,7 +8,8 @@ import './App.css'
 
 const appDate = new Date()
 const monthNames = Array.from({ length: 12 }, (_, index) => new Date(2026, index, 1).toLocaleDateString('en-IN', { month: 'long' }))
-const paymentSources = ['UPI spent', 'Cash spent', 'Credit card payment', 'Card repayment', 'EMI payment', 'Other spending']
+const paymentSources = ['UPI spent', 'Cash spent', 'Credit card payment', 'Card repayment', 'EMI payment', 'Union Bank']
+const spendingCategories = ['Food', 'Clothes', 'Study', 'Bike', 'Car', 'EMI', 'SIP', 'Insurance', 'Trip', 'Electronics', 'Room', 'Transport', 'Entertainment', 'Other']
 const businessImageBucket = 'business-exploration-images'
 const tripMediaBucket = 'trip-memories'
 const maxTripPhotoSize = 10 * 1024 * 1024
@@ -55,6 +56,29 @@ function formatMoney(amount) {
   }).format(amount)
 }
 
+function tripDateRangeValues(value = '') {
+  const [startDate = '', endDate = ''] = value.split('|')
+  const isDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date)
+  return {
+    startDate: isDate(startDate) ? startDate : '',
+    endDate: isDate(endDate) ? endDate : '',
+  }
+}
+
+function formatTripDateRange(value = '') {
+  const { startDate, endDate } = tripDateRangeValues(value)
+  if (!startDate || !endDate) return 'Dates not set'
+
+  const start = new Date(`${startDate}T00:00:00`)
+  const end = new Date(`${endDate}T00:00:00`)
+  const endLabel = end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (startDate.slice(0, 7) === endDate.slice(0, 7)) {
+    return `${start.toLocaleDateString('en-IN', { day: 'numeric' })}–${endLabel}`
+  }
+
+  return `${start.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} – ${endLabel}`
+}
+
 function currentTimestamp() {
   return new Date().toISOString()
 }
@@ -77,10 +101,10 @@ const initialGoals = [
 
 const navItems = [
   { id: 'Overview', icon: 'grid' },
-  { id: 'Career & skills', icon: 'book' },
-  { id: 'Personal & life', icon: 'heart' },
-  { id: 'Business exploration', icon: 'lightbulb', count: 'ideas' },
   { id: 'Money', icon: 'wallet' },
+  { id: 'Personal & life', icon: 'heart' },
+  { id: 'Career & skills', icon: 'book' },
+  { id: 'Business exploration', icon: 'lightbulb', count: 'ideas' },
   { id: 'Journal', icon: 'journal' },
   { id: 'Habits', icon: 'habits' },
 ]
@@ -261,6 +285,8 @@ function App() {
   const [tripMoneyFormOpen, setTripMoneyFormOpen] = useState(false)
   const [editingTripMoneyId, setEditingTripMoneyId] = useState('')
   const [tripMoneyTitle, setTripMoneyTitle] = useState('')
+  const [tripMoneyStartDate, setTripMoneyStartDate] = useState('')
+  const [tripMoneyEndDate, setTripMoneyEndDate] = useState('')
   const [tripMoneyError, setTripMoneyError] = useState('')
   const [expandedTripMoneyIds, setExpandedTripMoneyIds] = useState([])
   const [bookingDetailFormTripId, setBookingDetailFormTripId] = useState('')
@@ -302,11 +328,17 @@ function App() {
   const [selectedYear, setSelectedYear] = useState(appDate.getFullYear())
   const [selectedMonth, setSelectedMonth] = useState(null)
   const [moneyDashboardOpen, setMoneyDashboardOpen] = useState(false)
+  const [tripMoneyAnalysisOpen, setTripMoneyAnalysisOpen] = useState(false)
   const [budgetDraft, setBudgetDraft] = useState('')
   const [budgetError, setBudgetError] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [moneyModalOpen, setMoneyModalOpen] = useState(false)
   const [otherSpendingsOpen, setOtherSpendingsOpen] = useState(false)
+  const [monthlyNotesOpen, setMonthlyNotesOpen] = useState(false)
+  const [monthlySpendingNotes, setMonthlySpendingNotes] = useState({})
+  const [monthlySpendingNoteDraft, setMonthlySpendingNoteDraft] = useState('')
+  const [monthlySpendingNoteError, setMonthlySpendingNoteError] = useState('')
+  const [monthlySpendingNoteSaving, setMonthlySpendingNoteSaving] = useState(false)
   const [moneyModalType, setMoneyModalType] = useState('transaction')
   const [editingTransactionId, setEditingTransactionId] = useState(null)
   const [editingCommitmentId, setEditingCommitmentId] = useState(null)
@@ -432,6 +464,7 @@ function App() {
   const [entryAmount, setEntryAmount] = useState('')
   const [entryDate, setEntryDate] = useState(appDate.toISOString().slice(0, 10))
   const [entryCategory, setEntryCategory] = useState('')
+  const [entrySpendingCategory, setEntrySpendingCategory] = useState('')
   const [entryCard, setEntryCard] = useState('')
   const [entryDueDay, setEntryDueDay] = useState('')
   const [entryDueDate, setEntryDueDate] = useState(dateInputValue(appDate))
@@ -574,6 +607,7 @@ function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_ideas', filter: `user_id=eq.${userId}` }, () => setPersonalCollectionsReload((count) => count + 1))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'emis', filter: `user_id=eq.${userId}` }, refreshData)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'money_entries', filter: `user_id=eq.${userId}` }, refreshData)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_spending_notes', filter: `user_id=eq.${userId}` }, refreshData)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `user_id=eq.${userId}` }, () => setTripsReload((count) => count + 1))
       .subscribe((status, error) => {
         if (!active) return
@@ -732,15 +766,16 @@ function App() {
         throw new Error(`Could not preserve your existing browser-only finance records: ${error.message}`)
       }
 
-      const [cardResult, availableCardResult, holdingResult, subscriptionResult, emiResult, entryResult] = await Promise.all([
+      const [cardResult, availableCardResult, holdingResult, subscriptionResult, emiResult, entryResult, spendingNoteResult] = await Promise.all([
         supabase.from('cards').select('*').order('created_at'),
         supabase.from('available_credit_cards').select('id, name, created_at').order('created_at'),
         supabase.from('holdings').select('id, name, sip_frequency, daily_sip, monthly_sip, current_value, created_at').order('created_at'),
         supabase.from('subscriptions').select('id, name, amount, start_date, end_date, created_at').order('start_date', { ascending: false }),
         supabase.from('emis').select('*').order('created_at'),
         supabase.from('money_entries').select('*').order('entry_date', { ascending: false }),
+        supabase.from('monthly_spending_notes').select('month_key, content'),
       ])
-      const failedResult = [cardResult, availableCardResult, holdingResult, subscriptionResult, emiResult, entryResult].find((result) => result.error)
+      const failedResult = [cardResult, availableCardResult, holdingResult, subscriptionResult, emiResult, entryResult, spendingNoteResult].find((result) => result.error)
       if (failedResult?.error) throw failedResult.error
       if (!active) return
 
@@ -754,6 +789,7 @@ function App() {
       setSubscriptions(subscriptionResult.data)
       setEmis(emiResult.data.map(fromEmiRow))
       setTransactions(loadedEntries)
+      setMonthlySpendingNotes(Object.fromEntries(spendingNoteResult.data.map((note) => [note.month_key, note.content])))
       setCloudNotice('')
       setCloudLoadedKey(cloudRequestKey)
     }
@@ -1043,6 +1079,9 @@ function App() {
   const selectedPersonalNoteImageIndex = Math.min(personalNoteImageIndex, Math.max(personalNoteImages.length - 1, 0))
   const yearTransactions = transactions.filter((entry) => entry.date?.slice(0, 4) === String(selectedYear))
   const monthTransactions = yearTransactions.filter((entry) => entry.date?.slice(0, 7) === selectedMonthKey)
+  const unionBankEntries = monthTransactions.filter((entry) => entry.type !== 'Income' && entry.category === 'Union Bank')
+  const unionBankTotal = unionBankEntries.reduce((total, entry) => total + Number(entry.amount), 0)
+  const mainMonthTransactions = monthTransactions.filter((entry) => entry.category !== 'Union Bank')
   const totalHoldingsValue = holdings.reduce((total, holding) => total + Number(holding.current_value || 0), 0)
   const totalMonthlySip = holdings.reduce((total, holding) => (
     total + (holding.sip_frequency === 'daily'
@@ -1068,26 +1107,32 @@ function App() {
   const totalMonthlyEmiPayments = emiPaymentTotals.reduce((total, payment) => total + payment.credited, 0)
   const remainingMonthlyEmi = emiPaymentTotals.reduce((total, payment) => total + payment.remaining, 0)
   const totalIncome = monthTransactions.filter((entry) => entry.type === 'Income').reduce((total, entry) => total + Number(entry.amount), 0)
-  const totalOutgoings = monthTransactions.filter((entry) => entry.type !== 'Income').reduce((total, entry) => total + Number(entry.amount), 0)
-  const balanceOutgoings = monthTransactions
+  const totalOutgoings = mainMonthTransactions.filter((entry) => entry.type !== 'Income').reduce((total, entry) => total + Number(entry.amount), 0)
+  const balanceOutgoings = mainMonthTransactions
     .filter((entry) => entry.type !== 'Income' && !['Cash spent', 'Credit card payment'].includes(entry.category))
     .reduce((total, entry) => total + Number(entry.amount), 0)
   const remainingMonthlyBalance = totalIncome - balanceOutgoings
   const spendingDetailsEntries = monthTransactions.filter((entry) => entry.type !== 'Income')
   const spendingDetailsGroups = Object.values(spendingDetailsEntries.reduce((groups, entry) => {
-    const category = entry.category || (entry.type === 'Card repayment' ? 'Card repayment' : 'Other spending')
+    const category = entry.spendingCategory || 'Uncategorized'
     groups[category] = groups[category] || { name: category, total: 0, entries: [] }
     groups[category].total += Number(entry.amount) || 0
     groups[category].entries.push(entry)
     return groups
   }, {})).sort((first, second) => second.total - first.total)
+  const unionBankCategoryTotals = Object.values(unionBankEntries.reduce((categories, entry) => {
+    const category = entry.reason || entry.name
+    categories[category] = categories[category] || { name: category, total: 0 }
+    categories[category].total += Number(entry.amount) || 0
+    return categories
+  }, {})).sort((first, second) => second.total - first.total)
   const monthlyBudget = Number(monthlyBudgets[selectedMonthKey]) || 0
   const budgetRemaining = monthlyBudget - totalOutgoings
   const budgetProgress = monthlyBudget > 0 ? Math.min((totalOutgoings / monthlyBudget) * 100, 100) : 0
-  const spendingByCategory = Object.values(monthTransactions
+  const spendingByCategory = Object.values(mainMonthTransactions
     .filter((entry) => entry.type !== 'Income')
     .reduce((categories, entry) => {
-      const category = entry.category || 'Other spending'
+      const category = entry.spendingCategory || 'Uncategorized'
       categories[category] = categories[category] || { name: category, total: 0 }
       categories[category].total += Number(entry.amount) || 0
       return categories
@@ -1180,10 +1225,15 @@ function App() {
       name,
       index: monthIndex,
       income: entries.filter((entry) => entry.type === 'Income').reduce((total, entry) => total + Number(entry.amount), 0),
-      spending: entries.filter((entry) => entry.type !== 'Income').reduce((total, entry) => total + Number(entry.amount), 0),
+      spending: entries.filter((entry) => entry.type !== 'Income' && entry.category !== 'Union Bank').reduce((total, entry) => total + Number(entry.amount), 0),
+      unionBankSpending: entries.filter((entry) => entry.type !== 'Income' && entry.category === 'Union Bank').reduce((total, entry) => total + Number(entry.amount), 0),
     }
   })
   const availableYears = [...new Set([appDate.getFullYear() - 2, appDate.getFullYear() - 1, appDate.getFullYear(), appDate.getFullYear() + 1, appDate.getFullYear() + 2, ...transactions.map((entry) => Number(entry.date?.slice(0, 4))).filter(Number.isFinite)])].sort((a, b) => b - a)
+
+  useEffect(() => {
+    setMonthlySpendingNoteDraft(monthlySpendingNotes[selectedMonthKey] || '')
+  }, [selectedMonthKey, monthlySpendingNotes])
 
   const saveMonthlyBudget = (event) => {
     event.preventDefault()
@@ -1195,6 +1245,35 @@ function App() {
 
     setMonthlyBudgets((current) => ({ ...current, [selectedMonthKey]: amount }))
     setBudgetError('')
+  }
+
+  const saveMonthlySpendingNote = async (event) => {
+    event.preventDefault()
+    if (!supabase || !session) {
+      setMonthlySpendingNoteError('Sign in to save monthly notes.')
+      return
+    }
+
+    setMonthlySpendingNoteError('')
+    setMonthlySpendingNoteSaving(true)
+    try {
+      const { error } = await supabase
+        .from('monthly_spending_notes')
+        .upsert({
+          user_id: session.user.id,
+          month_key: selectedMonthKey,
+          content: monthlySpendingNoteDraft,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id,month_key' })
+      if (error) throw error
+      setMonthlySpendingNotes((current) => ({ ...current, [selectedMonthKey]: monthlySpendingNoteDraft }))
+      setNotice(`Notes saved for ${monthNames[activeMonthIndex]} ${selectedYear}.`)
+      window.setTimeout(() => setNotice(''), 2600)
+    } catch (error) {
+      setMonthlySpendingNoteError(`Could not save your monthly notes: ${error.message}`)
+    } finally {
+      setMonthlySpendingNoteSaving(false)
+    }
   }
 
   const submitAuth = async (event) => {
@@ -2299,6 +2378,7 @@ function App() {
     setEntryAmount('')
     setEntryDate(`${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${selectedYear === appDate.getFullYear() && selectedMonth === appDate.getMonth() ? String(appDate.getDate()).padStart(2, '0') : '01'}`)
     setEntryCategory(type === 'emi' ? 'EMI payment' : type === 'card' ? 'Credit card payment' : '')
+    setEntrySpendingCategory('')
     setEntryCard('')
     setEntryDueDay('')
     setEntryDueDate(dateInputValue(appDate))
@@ -2345,6 +2425,7 @@ function App() {
     setEntryAmount(String(transaction.amount))
     setEntryDate(transaction.date)
     setEntryCategory(transaction.category || '')
+    setEntrySpendingCategory(transaction.spendingCategory || '')
     setEntryCard(transaction.cardName || '')
     setMoneyModalOpen(true)
   }
@@ -2356,8 +2437,14 @@ function App() {
       return
     }
     const amount = Number(entryAmount)
-    const name = entryName.trim()
+    const name = moneyModalType === 'transaction' && entryType === 'Spending'
+      ? (entryReason.trim() || entrySpendingCategory.trim() || 'Spending')
+      : entryName.trim()
     const reason = entryReason.trim()
+    if (moneyModalType === 'transaction' && entryType === 'Spending' && !reason) {
+      setCloudError('Enter a spending reason.')
+      return
+    }
     if (!name) {
       setCloudError(moneyModalType === 'emi' ? 'Enter an EMI or loan name.' : 'Enter a name.')
       return
@@ -2433,7 +2520,7 @@ function App() {
           setCards((current) => [...current, savedCard])
         }
       } else {
-        const updatedEntry = { id: editingTransactionId || id, name, reason, amount, date: entryDate, type: entryType, category: entryType === 'Income' ? '' : entryCategory, cardName: entryType === 'Income' ? '' : entryCard, holdingId: transactions.find((entry) => entry.id === editingTransactionId)?.holdingId || '' }
+        const updatedEntry = { id: editingTransactionId || id, name, reason, amount, date: entryDate, type: entryType, category: entryType === 'Income' ? '' : entryCategory, spendingCategory: entryType === 'Income' ? '' : entrySpendingCategory, cardName: entryType === 'Income' ? '' : entryCard, holdingId: transactions.find((entry) => entry.id === editingTransactionId)?.holdingId || '' }
         const row = toMoneyEntryRow(updatedEntry, cards, emis, session.user.id)
         const result = editingTransactionId
           ? await supabase.from('money_entries').update(row).eq('id', editingTransactionId).select().single()
@@ -2771,6 +2858,8 @@ function App() {
     setTripMoneyFormOpen(false)
     setEditingTripMoneyId('')
     setTripMoneyTitle('')
+    setTripMoneyStartDate('')
+    setTripMoneyEndDate('')
     setTripMoneyError('')
   }
 
@@ -2781,8 +2870,11 @@ function App() {
   }
 
   const openTripMoneyForm = (trip) => {
+    const dateRange = tripDateRangeValues(trip?.trip_date || '')
     setEditingTripMoneyId(trip?.id || '')
     setTripMoneyTitle(trip?.title || '')
+    setTripMoneyStartDate(dateRange.startDate)
+    setTripMoneyEndDate(dateRange.endDate)
     setTripMoneyError('')
     setTripMoneyFormOpen(true)
   }
@@ -2794,6 +2886,14 @@ function App() {
       setTripMoneyError('Enter a trip name.')
       return
     }
+    if (Boolean(tripMoneyStartDate) !== Boolean(tripMoneyEndDate)) {
+      setTripMoneyError('Enter both trip dates, or leave both blank.')
+      return
+    }
+    if (tripMoneyStartDate && tripMoneyEndDate < tripMoneyStartDate) {
+      setTripMoneyError('Trip end date must be on or after its start date.')
+      return
+    }
     if (!supabase || !session) {
       setTripMoneyError('Sign in to save trip records.')
       return
@@ -2801,10 +2901,11 @@ function App() {
 
     setTripMoneyError('')
     setCloudLoading(true)
+    const tripDate = tripMoneyStartDate ? `${tripMoneyStartDate}|${tripMoneyEndDate}` : ''
     try {
       const result = editingTripMoneyId
         ? await supabase.from('trips')
-          .update({ title, updated_at: new Date().toISOString() })
+          .update({ title, trip_date: tripDate, updated_at: new Date().toISOString() })
           .eq('id', editingTripMoneyId)
           .eq('user_id', session.user.id)
           .eq('is_trip_money_analysis', true)
@@ -2814,7 +2915,7 @@ function App() {
           .insert({
             user_id: session.user.id,
             title,
-            trip_date: '',
+            trip_date: tripDate,
             notes: '',
             media: [],
             is_trip_money_analysis: true,
@@ -3729,6 +3830,7 @@ function App() {
   }
 
   const changePage = (page) => {
+    if (page !== 'Money') setTripMoneyAnalysisOpen(false)
     if (page === 'Gifts & occasions' || page === 'Recipe ideas') {
       setActivePage('Personal & life')
       setPersonalView(page === 'Gifts & occasions' ? 'occasions' : 'recipes')
@@ -3868,11 +3970,11 @@ function App() {
         },
       })),
     ...transactions
-      .filter((entry) => `${entry.name} ${entry.reason || ''} ${entry.type} ${entry.category || ''} ${entry.cardName || ''} ${entry.amount || ''}`.toLowerCase().includes(normalizedQuery))
+      .filter((entry) => `${entry.name} ${entry.reason || ''} ${entry.type} ${entry.category || ''} ${entry.spendingCategory || ''} ${entry.cardName || ''} ${entry.amount || ''}`.toLowerCase().includes(normalizedQuery))
       .map((entry) => ({
         key: `entry-${entry.id}`,
         title: entry.reason || entry.name,
-        detail: `${entry.category || entry.type} · ${entry.date}`,
+        detail: `${entry.spendingCategory || entry.category || entry.type} · ${entry.date}`,
         type: 'Money',
         onSelect: () => {
           changePage('Money')
@@ -3977,6 +4079,198 @@ function App() {
       </main>
     )
   }
+
+  const tripMoneyAnalysisPanel = <section className="panel commitment-panel trip-money-panel">
+    <div className="section-heading">
+      <div><span className="section-kicker">TRIP-ONLY RECORDS</span><h2>Trip Money Analysis <span className="heading-count">{tripMoneyTrips.length}</span></h2></div>
+      {!tripMoneyFormOpen && <button type="button" className="primary-button subscription-add-button" onClick={() => openTripMoneyForm()} disabled={cloudLoading || !session}><Icon name="plus" size={14} /> Add trip</button>}
+    </div>
+    <p className="trip-money-note">These trip expenses are separate from your main income and spending records.</p>
+    {tripMoneyFormOpen && <form className="subscription-form trip-money-form" onSubmit={saveTripMoneyTrip}>
+      <label htmlFor="trip-money-title">Trip name</label>
+      <input id="trip-money-title" type="text" maxLength={100} value={tripMoneyTitle} onChange={(event) => setTripMoneyTitle(event.target.value)} placeholder="e.g. Goa weekend" required disabled={cloudLoading} />
+      <div className="subscription-date-fields trip-money-date-fields">
+        <div><label htmlFor="trip-money-start-date">Start date <span>OPTIONAL</span></label><input id="trip-money-start-date" type="date" value={tripMoneyStartDate} onChange={(event) => setTripMoneyStartDate(event.target.value)} disabled={cloudLoading} /></div>
+        <div><label htmlFor="trip-money-end-date">End date <span>OPTIONAL</span></label><input id="trip-money-end-date" type="date" min={tripMoneyStartDate || undefined} value={tripMoneyEndDate} onChange={(event) => setTripMoneyEndDate(event.target.value)} disabled={cloudLoading} /></div>
+      </div>
+      {tripMoneyError && <p className="subscription-error" role="alert">{tripMoneyError}</p>}
+      <div className="subscription-form-actions">
+        <button className="primary-button" type="submit" disabled={cloudLoading}><Icon name={editingTripMoneyId ? 'check' : 'plus'} size={14} /> {cloudLoading ? 'Saving…' : editingTripMoneyId ? 'Save changes' : 'Add trip'}</button>
+        <button className="small-action" type="button" onClick={resetTripMoneyForm} disabled={cloudLoading}>Cancel</button>
+      </div>
+    </form>}
+    {tripMoneyError && !tripMoneyFormOpen && <p className="subscription-error" role="alert">{tripMoneyError}</p>}
+    {tripsError && <p className="subscription-error" role="alert">{tripsError}<button type="button" className="business-note-retry" onClick={() => { setTripsError(''); setTripsLoading(true); setTripsReload((count) => count + 1) }}>Try again</button></p>}
+    {!session
+      ? <p className="commitment-empty">Sign in to create and maintain trip-only records.</p>
+      : tripsLoading && !tripsLoaded
+        ? <p className="commitment-empty">Loading your trip records…</p>
+        : tripMoneyTrips.length > 0
+          ? <div className="trip-money-list">{tripMoneyTrips.map((trip) => {
+            const expenses = Array.isArray(trip.trip_expenses) ? trip.trip_expenses : []
+            const tripTotal = expenses.reduce((total, expense) => total + (Number(expense.amount) || 0), 0)
+            const expenseFormOpen = tripExpenseFormTripId === trip.id
+            const tripExpanded = expandedTripMoneyIds.includes(trip.id)
+            return <article className="trip-money-item" key={trip.id}>
+              <div className="trip-money-heading">
+                <button
+                  type="button"
+                  className="trip-money-title"
+                  aria-expanded={tripExpanded}
+                  aria-controls={`trip-money-details-${trip.id}`}
+                  onClick={() => setExpandedTripMoneyIds((current) => tripExpanded
+                    ? current.filter((id) => id !== trip.id)
+                    : [...current, trip.id])}
+                >
+                  <span className="trip-money-title-main">
+                    <strong>{trip.title}</strong>
+                    <span className={`trip-date-badge${trip.trip_date ? '' : ' trip-date-badge-unset'}`}>{formatTripDateRange(trip.trip_date || '')}</span>
+                  </span>
+                  <span>{expenses.length} {expenses.length === 1 ? 'expense' : 'expenses'} · {tripExpanded ? 'Hide details' : 'View details'}</span>
+                </button>
+                <span className="trip-money-total">{formatMoney(tripTotal)}</span>
+                <div className="chit-fund-actions">
+                  <button type="button" className="transaction-edit commitment-edit" aria-label={`Edit trip: ${trip.title}`} title="Edit trip" disabled={cloudLoading} onClick={() => openTripMoneyForm(trip)}><Icon name="edit" size={15} /></button>
+                  <button type="button" className="transaction-delete commitment-delete" aria-label={`Delete trip: ${trip.title}`} title="Delete trip" disabled={cloudLoading} onClick={() => deleteTripMoneyTrip(trip)}><Icon name="trash" size={15} /></button>
+                </div>
+              </div>
+              {tripExpanded && <div id={`trip-money-details-${trip.id}`} className="trip-money-details">
+                {expenses.length > 0
+                  ? <div className="trip-money-expenses">{expenses.map((expense) => <div className="trip-money-expense" key={expense.id}>
+                    <div><strong>{expense.description || 'Trip spending'}</strong><span>{expense.date || ''}</span></div>
+                    <strong className="trip-money-expense-amount">{formatMoney(Number(expense.amount) || 0)}</strong>
+                    <div className="chit-fund-actions">
+                      <button type="button" className="transaction-edit commitment-edit" aria-label={`Edit ${expense.description || 'trip expense'}`} title="Edit expense" disabled={cloudLoading} onClick={() => openTripExpenseForm(trip, expense)}><Icon name="edit" size={14} /></button>
+                      <button type="button" className="transaction-delete commitment-delete" aria-label={`Delete ${expense.description || 'trip expense'}`} title="Delete expense" disabled={cloudLoading} onClick={() => deleteTripExpense(trip, expense)}><Icon name="trash" size={14} /></button>
+                    </div>
+                  </div>)}</div>
+                  : <p className="trip-money-empty">No expenses recorded for this trip yet.</p>}
+                {expenseFormOpen && <form className="trip-expense-form" onSubmit={(event) => saveTripExpense(event, trip)}>
+                  <label htmlFor={`trip-expense-description-${trip.id}`}>Expense description <span>Optional</span></label>
+                  <input id={`trip-expense-description-${trip.id}`} type="text" maxLength={100} value={tripExpenseDescription} onChange={(event) => setTripExpenseDescription(event.target.value)} placeholder="e.g. Hotel, food, transport" disabled={cloudLoading} />
+                  <div className="trip-expense-fields">
+                    <div><label htmlFor={`trip-expense-amount-${trip.id}`}>Amount (₹)</label><input id={`trip-expense-amount-${trip.id}`} type="number" min="0.01" step="0.01" value={tripExpenseAmount} onChange={(event) => setTripExpenseAmount(event.target.value)} placeholder="0.00" required disabled={cloudLoading} /></div>
+                    <div><label htmlFor={`trip-expense-date-${trip.id}`}>Date</label><input id={`trip-expense-date-${trip.id}`} type="date" value={tripExpenseDate} onChange={(event) => setTripExpenseDate(event.target.value)} required disabled={cloudLoading} /></div>
+                  </div>
+                  {tripMoneyError && <p className="subscription-error" role="alert">{tripMoneyError}</p>}
+                  <div className="subscription-form-actions">
+                    <button className="primary-button" type="submit" disabled={cloudLoading}><Icon name={editingTripExpenseId ? 'check' : 'plus'} size={14} /> {cloudLoading ? 'Saving…' : editingTripExpenseId ? 'Save expense' : 'Add expense'}</button>
+                    <button className="small-action" type="button" onClick={resetTripExpenseForm} disabled={cloudLoading}>Cancel</button>
+                  </div>
+                </form>}
+                <div className="trip-money-tools">
+                  {!expenseFormOpen && <button type="button" className="trip-money-add-expense" onClick={() => openTripExpenseForm(trip)} disabled={cloudLoading}><Icon name="plus" size={13} /> Add spending</button>}
+                  <button
+                    type="button"
+                    className="trip-money-add-expense"
+                    aria-expanded={bookingDetailFormTripId === trip.id && !selectedBookingDetail}
+                    onClick={() => bookingDetailFormTripId === trip.id && !selectedBookingDetail
+                      ? setBookingDetailFormTripId('')
+                      : openBookingDetailForm(trip)}
+                    disabled={cloudLoading}
+                  >
+                    <Icon name="plus" size={13} /> Booking details
+                  </button>
+                </div>
+                {Array.isArray(trip.booking_details) && trip.booking_details.length > 0 && <div className="trip-booking-list">
+                  {trip.booking_details.map((detail) => {
+                    const notesOpen = selectedBookingDetail?.tripId === trip.id && selectedBookingDetail.detailId === detail.id
+                    return <section className="trip-booking-item" key={detail.id}>
+                      <button
+                        type="button"
+                        className="trip-booking-title"
+                        aria-expanded={notesOpen}
+                        onClick={() => notesOpen
+                          ? closeBookingDetailNotes()
+                          : openBookingDetailNotes(trip, detail)}
+                      >
+                        <strong>{detail.title}</strong>
+                        <span>{notesOpen ? 'Hide notes' : detail.notes ? 'View notes' : 'Add notes'}</span>
+                      </button>
+                      {notesOpen && <>
+                        <form className="trip-booking-notes-form" onSubmit={(event) => saveBookingDetailNotes(event, trip)}>
+                          <label htmlFor={`trip-booking-notes-${trip.id}-${detail.id}`}>Notes for {detail.title}</label>
+                          <textarea
+                            id={`trip-booking-notes-${trip.id}-${detail.id}`}
+                            rows={4}
+                            maxLength={5000}
+                            value={bookingDetailNotes}
+                            onChange={(event) => setBookingDetailNotes(event.target.value)}
+                            placeholder={`Add booking notes for ${detail.title}`}
+                            disabled={cloudLoading}
+                          />
+                          <div className="subscription-form-actions">
+                            <button className="primary-button" type="submit" disabled={cloudLoading}>{cloudLoading ? 'Saving…' : 'Save notes'}</button>
+                            <button className="small-action" type="button" onClick={closeBookingDetailNotes} disabled={cloudLoading}>Close</button>
+                          </div>
+                        </form>
+                        <div className="trip-booking-attachments">
+                          <span className="trip-booking-attachments-heading">Attachments</span>
+                          {Array.isArray(detail.attachments) && detail.attachments.length > 0
+                            ? <ul className="trip-booking-attachment-list">{detail.attachments.map((attachment) => (
+                              <li key={attachment.id}>
+                                {bookingAttachmentUrls[attachment.path]
+                                  ? <a href={bookingAttachmentUrls[attachment.path]} target="_blank" rel="noreferrer">{attachment.name}</a>
+                                  : <span>{attachment.name} <small>Loading file…</small></span>}
+                                <button type="button" className="transaction-delete available-card-delete" aria-label={`Delete attachment ${attachment.name}`} title="Delete attachment" disabled={cloudLoading} onClick={() => deleteBookingAttachment(trip, detail, attachment)}><Icon name="trash" size={14} /></button>
+                              </li>
+                            ))}</ul>
+                            : <p className="trip-money-empty">No attachments added.</p>}
+                          {bookingAttachmentError && <p className="subscription-error" role="alert">{bookingAttachmentError}</p>}
+                          <form className="trip-booking-attachment-form" onSubmit={(event) => addBookingAttachment(event, trip, detail)}>
+                            <label htmlFor={`trip-booking-attachment-name-${trip.id}-${detail.id}`}>Attachment name</label>
+                            <input
+                              id={`trip-booking-attachment-name-${trip.id}-${detail.id}`}
+                              type="text"
+                              maxLength={100}
+                              value={bookingAttachmentName}
+                              onChange={(event) => setBookingAttachmentName(event.target.value)}
+                              placeholder="e.g. Hotel confirmation"
+                              required
+                              disabled={cloudLoading}
+                            />
+                            <label htmlFor={`trip-booking-attachment-file-${trip.id}-${detail.id}`}>Choose file <span>Up to 25 MB</span></label>
+                            <input
+                              ref={bookingAttachmentInputRef}
+                              id={`trip-booking-attachment-file-${trip.id}-${detail.id}`}
+                              type="file"
+                              accept={Object.keys(importantDocumentTypes).join(',')}
+                              onChange={(event) => {
+                                setBookingAttachmentFile(event.target.files?.[0] || null)
+                                setBookingAttachmentError('')
+                              }}
+                              required
+                              disabled={cloudLoading}
+                            />
+                            <button className="primary-button" type="submit" disabled={cloudLoading}><Icon name="plus" size={14} /> {cloudLoading ? 'Uploading…' : 'Add attachment'}</button>
+                          </form>
+                        </div>
+                      </>}
+                    </section>
+                  })}
+                </div>}
+                {bookingDetailFormTripId === trip.id && !selectedBookingDetail && <form className="trip-booking-add-form" onSubmit={(event) => saveBookingDetail(event, trip)}>
+                  <label htmlFor={`trip-booking-title-${trip.id}`}>Booking subtitle</label>
+                  <input
+                    id={`trip-booking-title-${trip.id}`}
+                    type="text"
+                    maxLength={100}
+                    value={bookingDetailTitle}
+                    onChange={(event) => setBookingDetailTitle(event.target.value)}
+                    placeholder="e.g. Rooms, Bus, Activities"
+                    required
+                    disabled={cloudLoading}
+                  />
+                  <div className="subscription-form-actions">
+                    <button className="primary-button" type="submit" disabled={cloudLoading}><Icon name="plus" size={14} /> {cloudLoading ? 'Adding…' : 'Add subtitle'}</button>
+                    <button className="small-action" type="button" onClick={() => setBookingDetailFormTripId('')} disabled={cloudLoading}>Cancel</button>
+                  </div>
+                </form>}
+              </div>}
+            </article>
+          })}</div>
+          : <p className="commitment-empty">Add a trip, then record multiple expenses. Each trip keeps its own total.</p>}
+  </section>
 
   return (
     <div className="app-shell">
@@ -4120,9 +4414,11 @@ function App() {
                   : '')
                 setBudgetError('')
               }
+              setTripMoneyAnalysisOpen(false)
               setMoneyDashboardOpen((open) => !open)
             }}><Icon name="grid" size={16} /> {moneyDashboardOpen ? 'Monthly details' : 'Dashboard'}</button>}
-            {activePage === 'Money' && selectedMonth !== null && !cloudDataLoading && !cloudLoadError && <button className="primary-button" onClick={() => openMoneyForm()}><Icon name="plus" size={17} /> Add entry</button>}
+            {activePage === 'Money' && !cloudDataLoading && !cloudLoadError && <button type="button" className="primary-button" aria-pressed={tripMoneyAnalysisOpen} onClick={() => setTripMoneyAnalysisOpen((open) => !open)}><Icon name="globe" size={16} /> {tripMoneyAnalysisOpen ? 'Money entries' : 'Trips'}</button>}
+            {activePage === 'Money' && selectedMonth !== null && !cloudDataLoading && !cloudLoadError && <button className="primary-button" onClick={() => { setTripMoneyAnalysisOpen(false); openMoneyForm() }}><Icon name="plus" size={17} /> Add entry</button>}
           </section>
 
           {activePage === 'Personal & life' && <nav className="personal-collection-shortcuts" aria-label="Personal and life collections">
@@ -4193,6 +4489,7 @@ function App() {
             <div className={`cloud-sync-status ${cloudLoading ? 'cloud-sync-saving' : ''}`} aria-live="polite"><span /> {cloudLoading ? 'Saving to Supabase…' : realtimeStatus === 'connected' ? `Live sync connected · ${session?.user?.email}` : realtimeStatus === 'connecting' ? 'Connecting live sync…' : `Saved to Supabase · ${session?.user?.email}`}</div>
             {cloudError && <p className="cloud-inline-error" role="alert">{cloudError}</p>}
             {localFinanceBackupAvailable && <div className="local-backup-notice"><p>Previous browser-only finance records were preserved on this device. They have not been imported into Supabase.</p><button onClick={downloadLocalFinanceBackup}>Download backup</button></div>}
+            {tripMoneyAnalysisOpen ? tripMoneyAnalysisPanel : <>
             <section className="panel year-ledger">
               <div className="year-ledger-heading">
                 <div><span className="section-kicker">MONTH-BY-MONTH OVERVIEW</span><h2>Choose a month</h2><p>Select a month box to see income, spending, EMI and card details below.</p></div>
@@ -4208,6 +4505,7 @@ function App() {
                   <span className="month-box-name">{month.name}</span>
                   <span className="month-box-total"><small>Income</small><strong>{formatMoney(month.income)}</strong></span>
                   <span className="month-box-total"><small>Spending</small><strong>{formatMoney(month.spending)}</strong></span>
+                  {month.unionBankSpending > 0 && <span className="month-box-total"><small>Union Bank</small><strong>{formatMoney(month.unionBankSpending)}</strong></span>}
                   <span className={`month-box-net ${month.income - month.spending >= 0 ? 'ledger-positive' : 'ledger-negative'}`}>Net {formatMoney(month.income - month.spending)}</span>
                 </button>)}
               </div>
@@ -4215,7 +4513,13 @@ function App() {
             </section>
 
             {selectedMonth !== null && (moneyDashboardOpen ? <section className="money-dashboard">
-              <div className="money-month-heading"><span className="section-kicker">MONTHLY FINANCIAL INSIGHTS · INR ₹</span><h2>{monthNames[selectedMonth]} {selectedYear}</h2></div>
+              <div className="money-month-heading"><span className="section-kicker">MONTHLY FINANCIAL INSIGHTS · INR ₹</span><h2>{monthNames[selectedMonth]} {selectedYear}</h2><button type="button" className="monthly-note-link" aria-expanded={monthlyNotesOpen} onClick={() => { setMonthlyNotesOpen((open) => !open); setMonthlySpendingNoteError('') }}>{monthlyNotesOpen ? 'Hide notes' : 'Monthly note'}</button></div>
+              {monthlyNotesOpen && <form className="panel monthly-note-panel" onSubmit={saveMonthlySpendingNote}>
+                <label htmlFor="monthly-spending-note">Notes for {monthNames[selectedMonth]} {selectedYear}</label>
+                <textarea id="monthly-spending-note" maxLength={5000} rows={3} value={monthlySpendingNoteDraft} onChange={(event) => setMonthlySpendingNoteDraft(event.target.value)} placeholder="Add a note about this month's spending…" />
+                {monthlySpendingNoteError && <p className="cloud-inline-error" role="alert">{monthlySpendingNoteError}</p>}
+                <button type="submit" className="primary-button" disabled={monthlySpendingNoteSaving}>{monthlySpendingNoteSaving ? 'Saving…' : 'Save note'}</button>
+              </form>}
               <section className="panel dashboard-budget-card">
                 <div className="section-heading"><div><span className="section-kicker">MONTHLY SPENDING PLAN</span><h2>Budget</h2></div><strong className={`dashboard-budget-remaining${budgetRemaining < 0 ? ' dashboard-over-budget' : ''}`}>{monthlyBudget > 0 ? `${formatMoney(Math.abs(budgetRemaining))} ${budgetRemaining < 0 ? 'over budget' : 'remaining'}` : 'No budget set'}</strong></div>
                 <form className="dashboard-budget-form" onSubmit={saveMonthlyBudget}>
@@ -4233,19 +4537,32 @@ function App() {
 
               <div className="dashboard-stat-grid">
                 <article className="dashboard-stat"><span>INCOME</span><strong>{formatMoney(totalIncome)}</strong><small>{monthTransactions.filter((entry) => entry.type === 'Income').length} entries</small></article>
-                <article className="dashboard-stat"><span>SPENDING</span><strong>{formatMoney(totalOutgoings)}</strong><small>{monthTransactions.filter((entry) => entry.type !== 'Income').length} entries</small></article>
+                <article className="dashboard-stat"><span>SPENDING</span><strong>{formatMoney(totalOutgoings)}</strong><small>{mainMonthTransactions.filter((entry) => entry.type !== 'Income').length} entries</small></article>
                 <article className={`dashboard-stat${remainingMonthlyBalance < 0 ? ' dashboard-stat-negative' : ''}`}><span>NET CASH FLOW</span><strong>{formatMoney(remainingMonthlyBalance)}</strong><small>Excludes cash and credit card payments</small></article>
                 <article className="dashboard-stat"><span>MONTHLY COMMITMENTS</span><strong>{formatMoney(monthlyCommitments)}</strong><small>EMIs, subscriptions, SIPs & chit funds</small></article>
               </div>
 
+              {unionBankEntries.length > 0 && <section className="panel union-bank-spendings">
+                <div className="section-heading"><div><span className="section-kicker">{monthNames[selectedMonth].toUpperCase()} {selectedYear}</span><h2>Union Bank Spendings</h2></div><strong>{formatMoney(unionBankTotal)}</strong></div>
+                <div className="union-bank-category-list">{unionBankCategoryTotals.map((category) => <div className="union-bank-category-row" key={category.name}><span>{category.name}</span><strong>{formatMoney(category.total)}</strong></div>)}</div>
+              </section>}
+
               <div className="dashboard-chart-grid">
                 <section className="panel dashboard-chart-card">
-                  <div className="section-heading"><div><span className="section-kicker">WHERE YOUR MONEY GOES</span><h2>Spending by category</h2></div></div>
-                  {spendingByCategory.length > 0 ? <div className="dashboard-category-list">{spendingByCategory.map((category) => <div className="dashboard-category-row" key={category.name}>
-                    <div><span>{category.name}</span><strong>{formatMoney(category.total)}</strong></div>
-                    <div className="dashboard-category-track"><span style={{ width: `${totalOutgoings > 0 ? category.total / totalOutgoings * 100 : 0}%` }} /></div>
-                  </div>)}</div> : <p className="dashboard-empty">No spending entries for this month yet.</p>}
-                  <p className="dashboard-chart-note">Categories use the payment source recorded on each spending entry.</p>
+                  <div className="section-heading"><div><span className="section-kicker">{monthNames[selectedMonth].toUpperCase()} {selectedYear} · WHERE YOUR MONEY GOES</span><h2>Spending by category</h2></div></div>
+                  {spendingByCategory.length > 0 ? <div className="dashboard-category-table-wrap"><table className="dashboard-category-table">
+                    <thead><tr><th scope="col">Category</th><th scope="col">Amount</th><th scope="col">Share</th></tr></thead>
+                    <tbody>{spendingByCategory.map((category) => {
+                      const share = totalOutgoings > 0 ? category.total / totalOutgoings * 100 : 0
+                      return <tr key={category.name}>
+                        <th scope="row">{category.name}</th>
+                        <td>{formatMoney(category.total)}</td>
+                        <td><span className="dashboard-category-share"><span>{Math.round(share)}%</span><span className="dashboard-category-track"><span style={{ width: `${share}%` }} /></span></span></td>
+                      </tr>
+                    })}</tbody>
+                    <tfoot><tr><th scope="row">Total spending</th><td>{formatMoney(totalOutgoings)}</td><td>100%</td></tr></tfoot>
+                  </table></div> : <p className="dashboard-empty">No spending entries for this month yet.</p>}
+                  <p className="dashboard-chart-note">Entries without a category appear under Uncategorized.</p>
                 </section>
                 <section className="panel dashboard-chart-card">
                   <div className="section-heading"><div><span className="section-kicker">MONTHLY CASH FLOW</span><h2>Income vs. spending</h2></div></div>
@@ -4274,12 +4591,24 @@ function App() {
                 })}</div> : <p className="dashboard-empty">No scheduled payments are recorded for this month.</p>}
               </section>
             </section> : <>
-            <div className="money-month-heading"><span className="section-kicker">SELECTED MONTH · INR ₹</span><h2>{monthNames[selectedMonth]} {selectedYear}</h2></div>
+            <div className="money-month-heading"><span className="section-kicker">SELECTED MONTH · INR ₹</span><h2>{monthNames[selectedMonth]} {selectedYear}</h2><button type="button" className="monthly-note-link" aria-expanded={monthlyNotesOpen} onClick={() => { setMonthlyNotesOpen((open) => !open); setMonthlySpendingNoteError('') }}>{monthlyNotesOpen ? 'Hide notes' : 'Monthly note'}</button></div>
+            {monthlyNotesOpen && <form className="panel monthly-note-panel" onSubmit={saveMonthlySpendingNote}>
+              <label htmlFor="monthly-spending-note">Notes for {monthNames[selectedMonth]} {selectedYear}</label>
+              <textarea id="monthly-spending-note" maxLength={5000} rows={3} value={monthlySpendingNoteDraft} onChange={(event) => setMonthlySpendingNoteDraft(event.target.value)} placeholder="Add a note about this month's spending…" />
+              {monthlySpendingNoteError && <p className="cloud-inline-error" role="alert">{monthlySpendingNoteError}</p>}
+              <button type="submit" className="primary-button" disabled={monthlySpendingNoteSaving}>{monthlySpendingNoteSaving ? 'Saving…' : 'Save note'}</button>
+            </form>}
             <div className="money-summary-grid">
               <article className="money-summary money-summary-income"><span><Icon name="income" size={18} /></span><div><small>{monthNames[selectedMonth].toUpperCase()} {selectedYear} · INCOME</small><strong>{formatMoney(totalIncome)}</strong><em>{monthTransactions.filter((entry) => entry.type === 'Income').length} income entries</em></div></article>
               <article className="money-summary money-summary-spend"><span><Icon name="expense" size={18} /></span><button type="button" className="spending-details-trigger" onClick={() => setOtherSpendingsOpen(true)}><small>{monthNames[selectedMonth].toUpperCase()} {selectedYear} · SPENDING DETAILS</small><strong>{formatMoney(totalOutgoings)}</strong></button></article>
+              {unionBankEntries.length > 0 && <article className="money-summary money-summary-union-bank"><span><Icon name="wallet" size={18} /></span><div><small>{monthNames[selectedMonth].toUpperCase()} {selectedYear} · UNION BANK SPENDINGS</small><strong>{formatMoney(unionBankTotal)}</strong><em>{unionBankCategoryTotals.length} categories</em></div></article>}
               <article className={`money-summary money-summary-balance${remainingMonthlyBalance < 0 ? ' money-summary-balance-negative' : ''}`}><span><Icon name={remainingMonthlyBalance < 0 ? 'expense' : 'income'} size={18} /></span><div><small>REMAINING BALANCE</small><strong>{formatMoney(remainingMonthlyBalance)}</strong><em>Excludes cash and credit card payments</em></div></article>
             </div>
+
+            {unionBankEntries.length > 0 && <section className="panel union-bank-spendings">
+              <div className="section-heading"><div><span className="section-kicker">{monthNames[selectedMonth].toUpperCase()} {selectedYear}</span><h2>Union Bank Spendings</h2></div><strong>{formatMoney(unionBankTotal)}</strong></div>
+              <div className="union-bank-category-list">{unionBankCategoryTotals.map((category) => <div className="union-bank-category-row" key={category.name}><span>{category.name}</span><strong>{formatMoney(category.total)}</strong></div>)}</div>
+            </section>}
 
             <div className="money-content-grid">
               <div className="money-left-column">
@@ -4290,10 +4619,10 @@ function App() {
                   <span>{monthNames[selectedMonth]} {selectedYear}</span>
                 </div>
                 <div className="transaction-list">
-                  {monthTransactions.filter((entry) => `${entry.name} ${entry.reason || ''} ${entry.type} ${entry.category || ''}`.toLowerCase().includes(query.toLowerCase())).map((entry) => (
+                  {monthTransactions.filter((entry) => `${entry.name} ${entry.reason || ''} ${entry.type} ${entry.category || ''} ${entry.spendingCategory || ''}`.toLowerCase().includes(query.toLowerCase())).map((entry) => (
                     <article className="transaction-row" key={entry.id}>
                       <span className={`transaction-icon transaction-${entry.type === 'Income' ? 'income' : entry.category === 'Card repayment' || entry.type === 'Card repayment' ? 'repayment' : 'spend'}`}><Icon name={entry.type === 'Income' ? 'income' : entry.category === 'Card repayment' || entry.type === 'Card repayment' ? 'card' : 'expense'} size={17} /></span>
-                      <div className="transaction-details"><strong>{entry.reason || entry.name}</strong><span>{entry.type === 'Income' ? entry.name : `${entry.category || (entry.type === 'Card repayment' ? 'Card repayment' : 'Other spending')}${entry.cardName ? ` · ${entry.cardName}` : ''}`}</span></div>
+                      <div className="transaction-details"><strong>{entry.reason || entry.name}</strong><span>{entry.type === 'Income' ? entry.name : `${entry.spendingCategory || 'Other spending'} · ${entry.category || (entry.type === 'Card repayment' ? 'Card repayment' : 'Other spending')}${entry.cardName ? ` · ${entry.cardName}` : ''}`}</span></div>
                       <time dateTime={entry.date}>{new Date(`${entry.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</time>
                       <strong className={`transaction-amount ${entry.type === 'Income' ? 'amount-income' : ''}`}>{entry.type === 'Income' ? '+' : '−'}{formatMoney(Number(entry.amount))}</strong>
                       <button className="transaction-edit" aria-label={`Edit payment: ${entry.reason || entry.name}`} title="Edit payment" onClick={() => openEditTransaction(entry)}><Icon name="edit" size={15} /></button>
@@ -4491,193 +4820,11 @@ function App() {
                       })}</div>
                       : <p className="commitment-empty">Add a chit fund to track its monthly payments and remaining months.</p>}
                   </section>
-                  <section className="panel commitment-panel trip-money-panel">
-                    <div className="section-heading">
-                      <div><span className="section-kicker">TRIP-ONLY RECORDS</span><h2>Trip Money Analysis <span className="heading-count">{tripMoneyTrips.length}</span></h2></div>
-                      {!tripMoneyFormOpen && <button type="button" className="primary-button subscription-add-button" onClick={() => openTripMoneyForm()} disabled={cloudLoading || !session}><Icon name="plus" size={14} /> Add trip</button>}
-                    </div>
-                    <p className="trip-money-note">These trip expenses are separate from your main income and spending records.</p>
-                    {tripMoneyFormOpen && <form className="subscription-form trip-money-form" onSubmit={saveTripMoneyTrip}>
-                      <label htmlFor="trip-money-title">Trip name</label>
-                      <input id="trip-money-title" type="text" maxLength={100} value={tripMoneyTitle} onChange={(event) => setTripMoneyTitle(event.target.value)} placeholder="e.g. Goa weekend" required disabled={cloudLoading} />
-                      {tripMoneyError && <p className="subscription-error" role="alert">{tripMoneyError}</p>}
-                      <div className="subscription-form-actions">
-                        <button className="primary-button" type="submit" disabled={cloudLoading}><Icon name={editingTripMoneyId ? 'check' : 'plus'} size={14} /> {cloudLoading ? 'Saving…' : editingTripMoneyId ? 'Save changes' : 'Add trip'}</button>
-                        <button className="small-action" type="button" onClick={resetTripMoneyForm} disabled={cloudLoading}>Cancel</button>
-                      </div>
-                    </form>}
-                    {tripMoneyError && !tripMoneyFormOpen && <p className="subscription-error" role="alert">{tripMoneyError}</p>}
-                    {tripsError && <p className="subscription-error" role="alert">{tripsError}<button type="button" className="business-note-retry" onClick={() => { setTripsError(''); setTripsLoading(true); setTripsReload((count) => count + 1) }}>Try again</button></p>}
-                    {!session
-                      ? <p className="commitment-empty">Sign in to create and maintain trip-only records.</p>
-                      : tripsLoading && !tripsLoaded
-                        ? <p className="commitment-empty">Loading your trip records…</p>
-                        : tripMoneyTrips.length > 0
-                          ? <div className="trip-money-list">{tripMoneyTrips.map((trip) => {
-                            const expenses = Array.isArray(trip.trip_expenses) ? trip.trip_expenses : []
-                            const tripTotal = expenses.reduce((total, expense) => total + (Number(expense.amount) || 0), 0)
-                            const expenseFormOpen = tripExpenseFormTripId === trip.id
-                            const tripExpanded = expandedTripMoneyIds.includes(trip.id)
-                            return <article className="trip-money-item" key={trip.id}>
-                              <div className="trip-money-heading">
-                                <button
-                                  type="button"
-                                  className="trip-money-title"
-                                  aria-expanded={tripExpanded}
-                                  aria-controls={`trip-money-details-${trip.id}`}
-                                  onClick={() => setExpandedTripMoneyIds((current) => tripExpanded
-                                    ? current.filter((id) => id !== trip.id)
-                                    : [...current, trip.id])}
-                                >
-                                  <strong>{trip.title}</strong>
-                                  <span>{expenses.length} {expenses.length === 1 ? 'expense' : 'expenses'} · {tripExpanded ? 'Hide details' : 'View details'}</span>
-                                </button>
-                                <span className="trip-money-total">{formatMoney(tripTotal)}</span>
-                                <div className="chit-fund-actions">
-                                  <button type="button" className="transaction-edit commitment-edit" aria-label={`Edit trip: ${trip.title}`} title="Edit trip" disabled={cloudLoading} onClick={() => openTripMoneyForm(trip)}><Icon name="edit" size={15} /></button>
-                                  <button type="button" className="transaction-delete commitment-delete" aria-label={`Delete trip: ${trip.title}`} title="Delete trip" disabled={cloudLoading} onClick={() => deleteTripMoneyTrip(trip)}><Icon name="trash" size={15} /></button>
-                                </div>
-                              </div>
-                              {tripExpanded && <div id={`trip-money-details-${trip.id}`} className="trip-money-details">
-                                {expenses.length > 0
-                                  ? <div className="trip-money-expenses">{expenses.map((expense) => <div className="trip-money-expense" key={expense.id}>
-                                    <div><strong>{expense.description || 'Trip spending'}</strong><span>{expense.date || ''}</span></div>
-                                    <strong className="trip-money-expense-amount">{formatMoney(Number(expense.amount) || 0)}</strong>
-                                    <div className="chit-fund-actions">
-                                      <button type="button" className="transaction-edit commitment-edit" aria-label={`Edit ${expense.description || 'trip expense'}`} title="Edit expense" disabled={cloudLoading} onClick={() => openTripExpenseForm(trip, expense)}><Icon name="edit" size={14} /></button>
-                                      <button type="button" className="transaction-delete commitment-delete" aria-label={`Delete ${expense.description || 'trip expense'}`} title="Delete expense" disabled={cloudLoading} onClick={() => deleteTripExpense(trip, expense)}><Icon name="trash" size={14} /></button>
-                                    </div>
-                                  </div>)}</div>
-                                  : <p className="trip-money-empty">No expenses recorded for this trip yet.</p>}
-                              {expenseFormOpen && <form className="trip-expense-form" onSubmit={(event) => saveTripExpense(event, trip)}>
-                                <label htmlFor={`trip-expense-description-${trip.id}`}>Expense description <span>Optional</span></label>
-                                <input id={`trip-expense-description-${trip.id}`} type="text" maxLength={100} value={tripExpenseDescription} onChange={(event) => setTripExpenseDescription(event.target.value)} placeholder="e.g. Hotel, food, transport" disabled={cloudLoading} />
-                                <div className="trip-expense-fields">
-                                  <div><label htmlFor={`trip-expense-amount-${trip.id}`}>Amount (₹)</label><input id={`trip-expense-amount-${trip.id}`} type="number" min="0.01" step="0.01" value={tripExpenseAmount} onChange={(event) => setTripExpenseAmount(event.target.value)} placeholder="0.00" required disabled={cloudLoading} /></div>
-                                  <div><label htmlFor={`trip-expense-date-${trip.id}`}>Date</label><input id={`trip-expense-date-${trip.id}`} type="date" value={tripExpenseDate} onChange={(event) => setTripExpenseDate(event.target.value)} required disabled={cloudLoading} /></div>
-                                </div>
-                                {tripMoneyError && <p className="subscription-error" role="alert">{tripMoneyError}</p>}
-                                <div className="subscription-form-actions">
-                                  <button className="primary-button" type="submit" disabled={cloudLoading}><Icon name={editingTripExpenseId ? 'check' : 'plus'} size={14} /> {cloudLoading ? 'Saving…' : editingTripExpenseId ? 'Save expense' : 'Add expense'}</button>
-                                  <button className="small-action" type="button" onClick={resetTripExpenseForm} disabled={cloudLoading}>Cancel</button>
-                                </div>
-                              </form>}
-                              <div className="trip-money-tools">
-                                {!expenseFormOpen && <button type="button" className="trip-money-add-expense" onClick={() => openTripExpenseForm(trip)} disabled={cloudLoading}><Icon name="plus" size={13} /> Add spending</button>}
-                                <button
-                                  type="button"
-                                  className="trip-money-add-expense"
-                                  aria-expanded={bookingDetailFormTripId === trip.id && !selectedBookingDetail}
-                                  onClick={() => bookingDetailFormTripId === trip.id && !selectedBookingDetail
-                                    ? setBookingDetailFormTripId('')
-                                    : openBookingDetailForm(trip)}
-                                  disabled={cloudLoading}
-                                >
-                                  <Icon name="plus" size={13} /> Booking details
-                                </button>
-                              </div>
-                              {Array.isArray(trip.booking_details) && trip.booking_details.length > 0 && <div className="trip-booking-list">
-                                {trip.booking_details.map((detail) => {
-                                  const notesOpen = selectedBookingDetail?.tripId === trip.id && selectedBookingDetail.detailId === detail.id
-                                  return <section className="trip-booking-item" key={detail.id}>
-                                    <button
-                                      type="button"
-                                      className="trip-booking-title"
-                                      aria-expanded={notesOpen}
-                                      onClick={() => notesOpen
-                                        ? closeBookingDetailNotes()
-                                        : openBookingDetailNotes(trip, detail)}
-                                    >
-                                      <strong>{detail.title}</strong>
-                                      <span>{notesOpen ? 'Hide notes' : detail.notes ? 'View notes' : 'Add notes'}</span>
-                                    </button>
-                                    {notesOpen && <>
-                                      <form className="trip-booking-notes-form" onSubmit={(event) => saveBookingDetailNotes(event, trip)}>
-                                        <label htmlFor={`trip-booking-notes-${trip.id}-${detail.id}`}>Notes for {detail.title}</label>
-                                        <textarea
-                                          id={`trip-booking-notes-${trip.id}-${detail.id}`}
-                                          rows={4}
-                                          maxLength={5000}
-                                          value={bookingDetailNotes}
-                                          onChange={(event) => setBookingDetailNotes(event.target.value)}
-                                          placeholder={`Add booking notes for ${detail.title}`}
-                                          disabled={cloudLoading}
-                                        />
-                                        <div className="subscription-form-actions">
-                                          <button className="primary-button" type="submit" disabled={cloudLoading}>{cloudLoading ? 'Saving…' : 'Save notes'}</button>
-                                          <button className="small-action" type="button" onClick={closeBookingDetailNotes} disabled={cloudLoading}>Close</button>
-                                        </div>
-                                      </form>
-                                      <div className="trip-booking-attachments">
-                                        <span className="trip-booking-attachments-heading">Attachments</span>
-                                        {Array.isArray(detail.attachments) && detail.attachments.length > 0
-                                          ? <ul className="trip-booking-attachment-list">{detail.attachments.map((attachment) => (
-                                            <li key={attachment.id}>
-                                              {bookingAttachmentUrls[attachment.path]
-                                                ? <a href={bookingAttachmentUrls[attachment.path]} target="_blank" rel="noreferrer">{attachment.name}</a>
-                                                : <span>{attachment.name} <small>Loading file…</small></span>}
-                                              <button type="button" className="transaction-delete available-card-delete" aria-label={`Delete attachment ${attachment.name}`} title="Delete attachment" disabled={cloudLoading} onClick={() => deleteBookingAttachment(trip, detail, attachment)}><Icon name="trash" size={14} /></button>
-                                            </li>
-                                          ))}</ul>
-                                          : <p className="trip-money-empty">No attachments added.</p>}
-                                        {bookingAttachmentError && <p className="subscription-error" role="alert">{bookingAttachmentError}</p>}
-                                        <form className="trip-booking-attachment-form" onSubmit={(event) => addBookingAttachment(event, trip, detail)}>
-                                          <label htmlFor={`trip-booking-attachment-name-${trip.id}-${detail.id}`}>Attachment name</label>
-                                          <input
-                                            id={`trip-booking-attachment-name-${trip.id}-${detail.id}`}
-                                            type="text"
-                                            maxLength={100}
-                                            value={bookingAttachmentName}
-                                            onChange={(event) => setBookingAttachmentName(event.target.value)}
-                                            placeholder="e.g. Hotel confirmation"
-                                            required
-                                            disabled={cloudLoading}
-                                          />
-                                          <label htmlFor={`trip-booking-attachment-file-${trip.id}-${detail.id}`}>Choose file <span>Up to 25 MB</span></label>
-                                          <input
-                                            ref={bookingAttachmentInputRef}
-                                            id={`trip-booking-attachment-file-${trip.id}-${detail.id}`}
-                                            type="file"
-                                            accept={Object.keys(importantDocumentTypes).join(',')}
-                                            onChange={(event) => {
-                                              setBookingAttachmentFile(event.target.files?.[0] || null)
-                                              setBookingAttachmentError('')
-                                            }}
-                                            required
-                                            disabled={cloudLoading}
-                                          />
-                                          <button className="primary-button" type="submit" disabled={cloudLoading}><Icon name="plus" size={14} /> {cloudLoading ? 'Uploading…' : 'Add attachment'}</button>
-                                        </form>
-                                      </div>
-                                    </>}
-                                  </section>
-                                })}
-                              </div>}
-                              {bookingDetailFormTripId === trip.id && !selectedBookingDetail && <form className="trip-booking-add-form" onSubmit={(event) => saveBookingDetail(event, trip)}>
-                                <label htmlFor={`trip-booking-title-${trip.id}`}>Booking subtitle</label>
-                                <input
-                                  id={`trip-booking-title-${trip.id}`}
-                                  type="text"
-                                  maxLength={100}
-                                  value={bookingDetailTitle}
-                                  onChange={(event) => setBookingDetailTitle(event.target.value)}
-                                  placeholder="e.g. Rooms, Bus, Activities"
-                                  required
-                                  disabled={cloudLoading}
-                                />
-                                <div className="subscription-form-actions">
-                                  <button className="primary-button" type="submit" disabled={cloudLoading}><Icon name="plus" size={14} /> {cloudLoading ? 'Adding…' : 'Add subtitle'}</button>
-                                  <button className="small-action" type="button" onClick={() => setBookingDetailFormTripId('')} disabled={cloudLoading}>Cancel</button>
-                                </div>
-                              </form>}
-                              </div>}
-                            </article>
-                          })}</div>
-                          : <p className="commitment-empty">Add a trip, then record multiple expenses. Each trip keeps its own total.</p>}
-                  </section>
+
               </div>
             </div>
             </>)}
+            </>}
           </section>}
 
           {activePage === 'Personal & life' && personalView === 'goals' && <button type="button" className="panel trips-entry-panel" onClick={openTrips}>
@@ -5169,15 +5316,18 @@ function App() {
         <section className="idea-modal spending-details-modal" role="dialog" aria-modal="true" aria-labelledby="other-spendings-title">
           <button type="button" className="modal-close" onClick={() => setOtherSpendingsOpen(false)} aria-label="Close spending details"><Icon name="close" size={18} /></button>
           <div className="modal-mark money-modal-mark"><Icon name="expense" size={21} /></div>
-          <span className="section-kicker">{monthNames[selectedMonth].toUpperCase()} {selectedYear} · PAYMENT MODES</span>
+          <span className="section-kicker">{monthNames[selectedMonth].toUpperCase()} {selectedYear} · SPENDING CATEGORIES</span>
           <h2 id="other-spendings-title">Spending details</h2>
-          <p>All payment spending, grouped by payment mode. Only spending affects the categories shown here; cash and other non-UPI payments do not reduce your income-account balance.</p>
+          <p>All spending for this month, grouped by category. Older entries without a category appear under Uncategorized; each entry also shows its payment source and date.</p>
           <div className="other-spendings-list">
             {spendingDetailsGroups.map((group) => <section className="other-spending-group" key={group.name}>
               <div className="other-spending-group-heading"><strong>{group.name}</strong><strong>{formatMoney(group.total)}</strong></div>
               {group.entries.map((entry) => <div className="other-spending-entry" key={entry.id}>
-                <span>{entry.reason || entry.name}</span>
-                <span>{formatMoney(Number(entry.amount))}</span>
+                <span className="other-spending-entry-detail">
+                  <strong>{entry.reason || entry.name}</strong>
+                  <small>{entry.category || 'Payment source not recorded'}{entry.cardName ? ` · ${entry.cardName}` : ''} · {new Date(`${entry.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small>
+                </span>
+                <strong>{formatMoney(Number(entry.amount))}</strong>
               </div>)}
             </section>)}
             {spendingDetailsGroups.length === 0 && <p className="dashboard-empty">No spending entries for this month yet.</p>}
@@ -5191,12 +5341,19 @@ function App() {
           <span className="section-kicker">{moneyModalType === 'transaction' ? 'KEEP YOUR MONEY LOG CURRENT' : moneyModalType === 'emi' ? 'MONTHLY COMMITMENT' : 'PAYMENT METHOD'}</span>
           <h2>{moneyModalType === 'transaction' ? editingTransactionId ? 'Edit payment' : 'Add a money entry' : moneyModalType === 'emi' ? editingCommitmentId ? 'Edit EMI' : 'Add an EMI reminder' : editingCommitmentId ? 'Edit credit card' : 'Add a credit card'}</h2>
           <p>{moneyModalType === 'transaction' ? 'Your entries are saved to your private Supabase account.' : moneyModalType === 'emi' ? 'Your EMI details are saved to your private Supabase account.' : 'Card details are saved to your private Supabase account.'}</p>
-          {moneyModalType === 'transaction' && <><label htmlFor="entry-type">Entry type</label><select id="entry-type" value={entryType} onChange={(event) => { setEntryType(event.target.value); setEntryCategory(''); setEntryCard('') }}><option>Income</option><option>Spending</option></select></>}
-          <label htmlFor="entry-name">{moneyModalType === 'transaction' ? entryType === 'Income' ? 'Income source' : 'Payment or merchant' : moneyModalType === 'emi' ? 'EMI or loan name' : 'Card name'}</label>
-          <input id="entry-name" autoFocus maxLength={100} value={entryName} onChange={(event) => setEntryName(event.target.value)} placeholder={moneyModalType === 'transaction' ? entryType === 'Income' ? 'e.g. Salary, freelance, other income' : 'e.g. Grocery shop, electricity bill' : moneyModalType === 'emi' ? 'e.g. Home or vehicle EMI' : 'e.g. Bank or card nickname'} required />
+          {moneyModalType === 'transaction' && <><label htmlFor="entry-type">Entry type</label><select id="entry-type" value={entryType} onChange={(event) => { setEntryType(event.target.value); setEntryCategory(''); setEntrySpendingCategory(''); setEntryCard('') }}><option>Income</option><option>Spending</option></select></>}
+          {(moneyModalType !== 'transaction' || entryType === 'Income') && <>
+            <label htmlFor="entry-name">{moneyModalType === 'transaction' ? 'Income source' : moneyModalType === 'emi' ? 'EMI or loan name' : 'Card name'}</label>
+            <input id="entry-name" autoFocus maxLength={100} value={entryName} onChange={(event) => setEntryName(event.target.value)} placeholder={moneyModalType === 'transaction' ? 'e.g. Salary, freelance, other income' : moneyModalType === 'emi' ? 'e.g. Home or vehicle EMI' : 'e.g. Bank or card nickname'} required />
+          </>}
           {moneyModalType === 'transaction' && entryType === 'Spending' && <>
             <label htmlFor="entry-reason">Reason for this spending</label>
             <textarea id="entry-reason" maxLength={240} value={entryReason} onChange={(event) => setEntryReason(event.target.value)} placeholder="What was this payment for?" rows={2} required />
+            <label htmlFor="entry-spending-category">Category</label>
+            <select id="entry-spending-category" value={entrySpendingCategory} onChange={(event) => setEntrySpendingCategory(event.target.value)}>
+              <option value="">Choose a category (optional)</option>
+              {spendingCategories.map((category) => <option key={category}>{category}</option>)}
+            </select>
             <label htmlFor="entry-category">Payment source</label>
             <select id="entry-category" value={entryCategory} onChange={(event) => { setEntryCategory(event.target.value); setEntryCard('') }} required>
               <option value="">Choose how you paid</option>
