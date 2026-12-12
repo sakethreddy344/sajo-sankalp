@@ -1,6 +1,15 @@
-# React + Vite
+# Daymark
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Daymark is a personal growth and money-tracking app built with React, Vite, and Supabase.
+
+## Install on mobile
+
+The app is configured as a Progressive Web App (PWA). Build and deploy it to an HTTPS host, then install it from the browser:
+
+- Android: open the site in Chrome and choose **Install app** or **Add to Home screen**.
+- iPhone: open the site in Safari, tap **Share**, then choose **Add to Home Screen**.
+
+The service worker precaches the app shell and static build assets only. It does not cache Supabase responses or private finance records. The app needs an internet connection to load account data.
 
 The account profile menu lets you view the profile photo larger or replace it. A selected photo is resized and stored in this browser only.
 
@@ -30,7 +39,7 @@ The Trips section includes a places wishlist stored in the existing `trips` tabl
 
 Trips also includes one saved packing checklist and a password-gated Important documents area; both reuse the existing `trips` table, with attachments in the private `important-documents` Storage bucket. Run [`supabase/migrations/20261031000002_trip_checklist_documents.sql`](./supabase/migrations/20261031000002_trip_checklist_documents.sql) after the wishlist migration. Documents support PDF, common image, text/CSV, Word, and Excel files up to 25 MB. The password prompt verifies the signed-in account's current password and is an additional UI check, not file encryption; private Storage policies continue to enforce account ownership.
 
-Trip Money Analysis appears below Chit fund in Money. It reuses the existing `trips` table to save separate trip records, multiple expenses per trip, and booking details with notes and named attachments; these entries never affect the main income or spending records. Run [`supabase/migrations/20261103000000_trip_money_analysis.sql`](./supabase/migrations/20261103000000_trip_money_analysis.sql) after the trips migration and [`supabase/migrations/20261103000001_trip_booking_details.sql`](./supabase/migrations/20261103000001_trip_booking_details.sql) in the Supabase SQL Editor. Attachments reuse the private `important-documents` Storage bucket created by [`supabase/migrations/20261031000002_trip_checklist_documents.sql`](./supabase/migrations/20261031000002_trip_checklist_documents.sql) and support its allowed file types up to 25 MB.
+Trip Money Analysis is available from the Trips button in Money. It reuses the existing `trips` table to save separate trip records, multiple expenses per trip, and booking details with notes and named attachments; these entries never affect the main income or spending records. Run [`supabase/migrations/20261103000000_trip_money_analysis.sql`](./supabase/migrations/20261103000000_trip_money_analysis.sql) after the trips migration and [`supabase/migrations/20261103000001_trip_booking_details.sql`](./supabase/migrations/20261103000001_trip_booking_details.sql) in the Supabase SQL Editor. Attachments reuse the private `important-documents` Storage bucket created by [`supabase/migrations/20261031000002_trip_checklist_documents.sql`](./supabase/migrations/20261031000002_trip_checklist_documents.sql) and support its allowed file types up to 25 MB.
 
 Available credit card names are stored separately from cards used for payment tracking. Run [`supabase/migrations/20261028000004_available_credit_cards.sql`](./supabase/migrations/20261028000004_available_credit_cards.sql) in the Supabase SQL Editor to set up the private, user-scoped list.
 
