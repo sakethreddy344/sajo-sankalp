@@ -52,3 +52,69 @@ textarea:focus-visible {
   color: #1c3e2d;
   background: #d7eddd;
 }
+
+.launch-screen {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .launch-screen {
+    position: fixed;
+    z-index: 10000;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 32px;
+    background: #fff;
+    text-align: center;
+  }
+
+  .launch-screen img {
+    width: min(48vw, 190px);
+    height: auto;
+  }
+
+  .launch-screen p {
+    max-width: 300px;
+    margin: 0;
+    color: #23332c;
+    font-family: var(--serif);
+    font-size: clamp(18px, 5vw, 22px);
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  .launch-progress {
+    position: absolute;
+    right: 0;
+    bottom: max(28px, env(safe-area-inset-bottom));
+    left: 0;
+    width: 76px;
+    height: 3px;
+    margin: 0 auto;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #eceee9;
+  }
+
+  .launch-progress::after {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: #2f7657;
+    content: '';
+    transform: scaleX(0);
+    transform-origin: left;
+    animation: launch-progress 4.5s linear forwards;
+  }
+}
+
+@keyframes launch-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
