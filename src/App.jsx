@@ -4407,7 +4407,6 @@ function App() {
       <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
         <button className="brand" onClick={() => changePage('Overview')} aria-label="Go to overview">
           <img className="brand-mark-image" src="/sajo-sankalp-mark.svg" alt="" />
-          <span className="brand-copy"><strong>SAJO-SANKALP</strong><small>DayMark</small></span>
         </button>
 
         <div className="workspace-switcher">

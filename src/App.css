@@ -31,28 +31,9 @@
 
 .brand-mark-image {
   display: block;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   flex: 0 0 auto;
-}
-
-.brand-copy {
-  display: grid;
-  gap: 3px;
-}
-
-.brand-copy strong {
-  color: #243f94;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .9px;
-}
-
-.brand-copy small {
-  color: #3156b5;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 1.8px;
 }
 
 .workspace-switcher {
