@@ -11,7 +11,7 @@ The app is configured as a Progressive Web App (PWA). Build and deploy it to an 
 
 The service worker precaches the app shell and static build assets only. It does not cache Supabase responses or private finance records. The app needs an internet connection to load account data.
 
-The account profile menu lets you view the profile photo larger or replace it. A selected photo is resized and stored in this browser only.
+The account profile menu shows your signed-in account details. The workspace uses the Sajo-Sankalp / DayMark logo and does not display a personal profile photo.
 
 ## AI assistant
 
@@ -56,6 +56,8 @@ Holdings are stored per user with a monthly or daily SIP and current value. Run 
 Chit funds reuse the existing `cards` table; no new table is created. Run [`supabase/migrations/20261029000005_chit_funds.sql`](./supabase/migrations/20261029000005_chit_funds.sql) in the Supabase SQL Editor to add chit fund details and paid-month records. Chit fund months expand and collapse individually. Marking a month paid adds its monthly amount as spending in the existing money ledger and stores the resulting ledger entry ID with that month's record; marking it unpaid removes that linked spending entry. An optional transaction ID is saved with each paid month.
 
 The Money section's Dashboard button opens month-specific budget, cash-flow, spending-by-payment-source, and payment-reminder insights. Choose a month in the month overview to update the dashboard. Monthly budgets are saved in the current browser; the other insights use existing Supabase finance records. Union Bank spending is totaled separately for each month and does not change the main spending, budget, or cash-flow totals. Monthly notes are saved per user in Supabase; run [`supabase/migrations/20261106000000_monthly_spending_notes.sql`](./supabase/migrations/20261106000000_monthly_spending_notes.sql) in the Supabase SQL Editor to enable them.
+
+Money details can be hidden behind a separate 4-digit privacy PIN. Apply [`supabase/migrations/20261213000000_finance_privacy_pin.sql`](./supabase/migrations/20261213000000_finance_privacy_pin.sql) in the Supabase SQL Editor before using this feature. PINs are salted and hashed in Supabase, and repeated incorrect attempts are temporarily locked. **This is a visual privacy lock, not account authentication or encryption**: signed-in users and the app can still access their finance records. Forgot PIN emails a one-time sign-in link to the account email; using it resets only the finance PIN, not the account password. Ensure the app URL is allowed in Supabase Auth's Redirect URLs for the recovery link.
 
 Gifts & occasions and Recipe ideas are available as shortcuts in Personal & life. Gifts & occasions stores people, dates, gift ideas, and celebration plans; annual occasions appear on their next date, and occasions due tomorrow appear in notifications. Recipe ideas stores ingredients, methods, and notes for recipes to try or make again; it is not a meal planner. Run [`supabase/migrations/20261031000000_gifts_and_recipes.sql`](./supabase/migrations/20261031000000_gifts_and_recipes.sql) in the Supabase SQL Editor to set up both private, user-scoped collections.
 

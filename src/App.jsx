@@ -83,6 +83,17 @@ function currentTimestamp() {
   return new Date().toISOString()
 }
 
+function getTokenAuthTime(accessToken) {
+  try {
+    const encodedPayload = accessToken.split('.')[1]
+    if (!encodedPayload) return 0
+    const payload = JSON.parse(window.atob(encodedPayload.replace(/-/g, '+').replace(/_/g, '/')))
+    return Number(payload.auth_time) * 1000 || 0
+  } catch {
+    return 0
+  }
+}
+
 const initialIdeas = [
   { id: 'clothing-industry', title: 'Clothing industry', category: 'Business exploration', note: 'Explore customer, product, sourcing, startup cost, and sales channel.', color: 'peach', stage: 'To explore', icon: 'spark' },
   { id: 'pg-paying-guest', title: 'PG (paying guest)', category: 'Business exploration', note: 'Research locations, occupancy, rent, setup costs, and local requirements.', color: 'mint', stage: 'To explore', icon: 'globe' },
@@ -173,7 +184,7 @@ function getLoginStreak(activityDates, today) {
   return streak
 }
 
-function getDueTomorrowNotifications(emis, cards, today, occasions = []) {
+function getDueTomorrowNotifications(emis, cards, today, occasions = [], showPaymentAmounts = false) {
   const tomorrow = new Date(`${today}T00:00:00`)
   tomorrow.setDate(tomorrow.getDate() + 1)
   const lastDayOfMonth = new Date(tomorrow.getFullYear(), tomorrow.getMonth() + 1, 0).getDate()
@@ -185,7 +196,7 @@ function getDueTomorrowNotifications(emis, cards, today, occasions = []) {
     ...emis.filter((emi) => !emi.isCompleted && dueTomorrow(emi)).map((emi) => ({
       id: `emi-${emi.id}`,
       title: `${emi.name} EMI is due tomorrow`,
-      detail: `Monthly payment · ${formatMoney(Number(emi.amount))}`,
+      detail: `Monthly payment · ${showPaymentAmounts ? formatMoney(Number(emi.amount)) : '••••'}`,
       type: 'EMI',
     })),
     ...cards.filter(dueTomorrow).map((card) => ({
@@ -237,6 +248,8 @@ const iconPaths = {
   maximize: <><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3" /></>,
   minimize: <><path d="M8 3v5H3M16 3v5h5M21 16h-5v5M3 16h5v5" /></>,
   lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></>,
+  eye: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></>,
+  eyeOff: <><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a14.8 14.8 0 0 1-3.1 3.9M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 3-.4" /></>,
   trash: <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" /></>,
   edit: <><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></>,
 }
@@ -328,6 +341,15 @@ function App() {
   const [selectedYear, setSelectedYear] = useState(appDate.getFullYear())
   const [selectedMonth, setSelectedMonth] = useState(null)
   const [moneyDashboardOpen, setMoneyDashboardOpen] = useState(false)
+  const [financePinConfigured, setFinancePinConfigured] = useState(null)
+  const [financePinStatusError, setFinancePinStatusError] = useState('')
+  const [financeDetailsVisible, setFinanceDetailsVisible] = useState(false)
+  const [financePinDialogMode, setFinancePinDialogMode] = useState('')
+  const [financePin, setFinancePin] = useState('')
+  const [financePinConfirmation, setFinancePinConfirmation] = useState('')
+  const [financePinError, setFinancePinError] = useState('')
+  const [financePinBusy, setFinancePinBusy] = useState(false)
+  const [financePinRecoveryNotice, setFinancePinRecoveryNotice] = useState('')
   const [tripMoneyAnalysisOpen, setTripMoneyAnalysisOpen] = useState(false)
   const [budgetDraft, setBudgetDraft] = useState('')
   const [budgetError, setBudgetError] = useState('')
@@ -479,10 +501,6 @@ function App() {
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState('')
   const [profileUser, setProfileUser] = useState(null)
-  const [profileAvatar, setProfileAvatar] = useState(() => window.localStorage.getItem('daymark-profile-avatar') || '/profile-avatar.png')
-  const [profileAvatarError, setProfileAvatarError] = useState('')
-  const [profileAvatarPreviewOpen, setProfileAvatarPreviewOpen] = useState(false)
-  const profileAvatarInputRef = useRef(null)
   const profileContainerRef = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState('')
@@ -494,6 +512,10 @@ function App() {
   const aiCareerTopicsLoading = Boolean(session && aiCareerTopicsLoadedKey !== aiCareerTopicsKey)
   const aiWorkspaceNotesKey = session ? `${session.user.id}:${aiWorkspaceNotesReload}` : ''
   const aiWorkspaceNotesLoading = Boolean(session && aiWorkspaceNotesLoadedKey !== aiWorkspaceNotesKey)
+
+  useEffect(() => {
+    window.localStorage.removeItem('daymark-profile-avatar')
+  }, [])
 
   useEffect(() => {
     if (!supabaseConfigured || !supabase) {
@@ -511,6 +533,10 @@ function App() {
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       const nextUserId = nextSession?.user.id || ''
       if (authUserIdRef.current !== nextUserId) {
+        setFinancePinConfigured(null)
+        setFinancePinStatusError('')
+        setFinanceDetailsVisible(false)
+        setFinancePinDialogMode('')
         setLoginStreak(null)
         setStreakError('')
         setDocumentsOpen(false)
@@ -530,6 +556,29 @@ function App() {
         setCareerTopicNotes('')
       }
       authUserIdRef.current = nextUserId
+      const pendingRecoveryKey = 'daymark-finance-pin-recovery'
+      const pendingRecovery = window.localStorage.getItem(pendingRecoveryKey)
+      if (pendingRecovery) {
+        try {
+          const request = JSON.parse(pendingRecovery)
+          const authTime = getTokenAuthTime(nextSession?.access_token || '')
+          if (request.userId === nextUserId
+            && request.expiresAt > Date.now()
+            && authTime >= request.requestedAt - 30_000) {
+            window.localStorage.removeItem(pendingRecoveryKey)
+            setFinancePinDialogMode('reset')
+            setFinancePin('')
+            setFinancePinConfirmation('')
+            setFinancePinError('')
+            setFinancePinRecoveryNotice('')
+            setFinanceDetailsVisible(false)
+          } else if (request.expiresAt <= Date.now()) {
+            window.localStorage.removeItem(pendingRecoveryKey)
+          }
+        } catch {
+          window.localStorage.removeItem(pendingRecoveryKey)
+        }
+      }
       setSession(nextSession)
       setAuthLoading(false)
       setCloudError('')
@@ -543,6 +592,42 @@ function App() {
     })
 
     return () => authListener.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!session?.user?.id || !supabase) {
+      return undefined
+    }
+
+    let cancelled = false
+    supabase.rpc('has_finance_pin')
+      .then(({ data, error }) => {
+        if (error) throw error
+        if (!cancelled) {
+          setFinancePinConfigured(Boolean(data))
+          setFinancePinStatusError('')
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setFinancePinStatusError(`Could not check your finance PIN: ${error.message}`)
+      })
+
+    return () => { cancelled = true }
+  }, [session?.user?.id, session?.access_token])
+
+  useEffect(() => {
+    const lockMoneyDetails = () => {
+      if (document.visibilityState !== 'hidden') return
+      setFinanceDetailsVisible(false)
+      setFinancePinDialogMode('')
+      setFinancePin('')
+      setFinancePinConfirmation('')
+      setOtherSpendingsOpen(false)
+      setMoneyModalOpen(false)
+      setNotificationsOpen(false)
+    }
+    document.addEventListener('visibilitychange', lockMoneyDetails)
+    return () => document.removeEventListener('visibilitychange', lockMoneyDetails)
   }, [])
 
   useEffect(() => {
@@ -1247,6 +1332,96 @@ function App() {
     setBudgetError('')
   }
 
+  const openFinancePinDialog = () => {
+    if (financePinStatusError || financePinConfigured === null) return
+    setFinancePinDialogMode(financePinConfigured ? 'unlock' : 'setup')
+    setFinancePin('')
+    setFinancePinConfirmation('')
+    setFinancePinError('')
+    setFinancePinRecoveryNotice('')
+  }
+
+  const closeFinancePinDialog = () => {
+    setFinancePinDialogMode('')
+    setFinancePin('')
+    setFinancePinConfirmation('')
+    setFinancePinError('')
+  }
+
+  const toggleFinanceDetails = () => {
+    if (financeDetailsVisible) {
+      setFinanceDetailsVisible(false)
+      setOtherSpendingsOpen(false)
+      setMoneyModalOpen(false)
+      setNotificationsOpen(false)
+      return
+    }
+    openFinancePinDialog()
+  }
+
+  const submitFinancePin = async (event) => {
+    event.preventDefault()
+    if (!supabase || !session) {
+      setFinancePinError('Sign in to protect your finance details.')
+      return
+    }
+
+    if (financePinDialogMode === 'forgot') {
+      setFinancePinError('')
+      setFinancePinBusy(true)
+      try {
+        if (!session.user.email) throw new Error('Your account does not have a recovery email address.')
+        const { error } = await supabase.auth.signInWithOtp({
+          email: session.user.email,
+          options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
+        })
+        if (error) throw error
+        window.localStorage.setItem('daymark-finance-pin-recovery', JSON.stringify({
+          userId: session.user.id,
+          requestedAt: Date.now(),
+          expiresAt: Date.now() + 30 * 60 * 1000,
+        }))
+        setFinancePinDialogMode('waiting')
+        setFinancePinRecoveryNotice(`A PIN reset link was sent to ${session.user.email}. Open it in this browser to choose a new PIN. Your account password will not change.`)
+      } catch (error) {
+        setFinancePinError(`Could not send a PIN reset link: ${error.message}`)
+      } finally {
+        setFinancePinBusy(false)
+      }
+      return
+    }
+
+    if (!/^\d{4}$/.test(financePin)) {
+      setFinancePinError('Enter exactly 4 digits.')
+      return
+    }
+    if (['setup', 'reset'].includes(financePinDialogMode) && financePin !== financePinConfirmation) {
+      setFinancePinError('The PINs do not match.')
+      return
+    }
+
+    setFinancePinError('')
+    setFinancePinBusy(true)
+    try {
+      const { data, error } = financePinDialogMode === 'unlock'
+        ? await supabase.rpc('verify_finance_pin', { p_pin: financePin })
+        : await supabase.rpc('set_finance_pin', { p_pin: financePin })
+      if (error) throw error
+      if (!data) {
+        setFinancePinError('That PIN is incorrect, or PIN verification is temporarily locked. Try again later or use Forgot PIN.')
+        return
+      }
+      if (financePinDialogMode !== 'unlock') setFinancePinConfigured(true)
+      setFinanceDetailsVisible(financePinDialogMode !== 'reset')
+      if (financePinDialogMode === 'reset') setNotice('Finance PIN reset. Enter your new PIN to unlock money details.')
+      closeFinancePinDialog()
+    } catch (error) {
+      setFinancePinError(`Could not ${financePinDialogMode === 'unlock' ? 'verify' : 'save'} your finance PIN: ${error.message}`)
+    } finally {
+      setFinancePinBusy(false)
+    }
+  }
+
   const saveMonthlySpendingNote = async (event) => {
     event.preventDefault()
     if (!supabase || !session) {
@@ -1372,59 +1547,6 @@ function App() {
 
     setProfileOpen(true)
     loadProfile()
-  }
-
-  const changeProfileAvatar = async (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    setProfileAvatarError('')
-    if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setProfileAvatarError('Choose an image file.')
-      return
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setProfileAvatarError('Choose an image smaller than 10 MB.')
-      return
-    }
-
-    const imageUrl = URL.createObjectURL(file)
-    try {
-      const compressedImage = await new Promise((resolve, reject) => {
-        const image = new Image()
-        image.onload = () => {
-          const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight))
-          const canvas = document.createElement('canvas')
-          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
-          canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-          const context = canvas.getContext('2d')
-          if (!context) {
-            reject(new Error('Could not process this image.'))
-            return
-          }
-          context.drawImage(image, 0, 0, canvas.width, canvas.height)
-          canvas.toBlob((blob) => {
-            if (blob) resolve(blob)
-            else reject(new Error('Could not process this image.'))
-          }, 'image/jpeg', 0.84)
-        }
-        image.onerror = () => reject(new Error('Could not read this image.'))
-        image.src = imageUrl
-      })
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(reader.result)
-        reader.onerror = () => reject(new Error('Could not read this image.'))
-        reader.readAsDataURL(compressedImage)
-      })
-      window.localStorage.setItem('daymark-profile-avatar', dataUrl)
-      setProfileAvatar(dataUrl)
-      setProfileAvatarError('')
-    } catch (error) {
-      setProfileAvatarError(`Could not save your profile photo: ${error.message}`)
-    } finally {
-      URL.revokeObjectURL(imageUrl)
-    }
   }
 
   const downloadLocalFinanceBackup = () => {
@@ -3830,7 +3952,14 @@ function App() {
   }
 
   const changePage = (page) => {
-    if (page !== 'Money') setTripMoneyAnalysisOpen(false)
+    if (page !== 'Money') {
+      setTripMoneyAnalysisOpen(false)
+      setFinanceDetailsVisible(false)
+      closeFinancePinDialog()
+      setOtherSpendingsOpen(false)
+      setMoneyModalOpen(false)
+      setNotificationsOpen(false)
+    }
     if (page === 'Gifts & occasions' || page === 'Recipe ideas') {
       setActivePage('Personal & life')
       setPersonalView(page === 'Gifts & occasions' ? 'occasions' : 'recipes')
@@ -4015,7 +4144,7 @@ function App() {
   const weekday = appDate.toLocaleDateString('en-US', { weekday: 'long' })
   const monthDay = appDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
   const greeting = appDate.getHours() < 12 ? 'Good morning' : appDate.getHours() < 18 ? 'Good afternoon' : 'Good evening'
-  const dueTomorrowNotifications = getDueTomorrowNotifications(activeEmis, cards, notificationDate, occasions)
+  const dueTomorrowNotifications = getDueTomorrowNotifications(activeEmis, cards, notificationDate, occasions, financeDetailsVisible)
   const careerGoalItems = goals.filter((goal) => goal.category === 'Career & skills')
   const selectedCareerTopic = careerTopics.find((topic) => topic.id === selectedCareerTopicId) || null
   const careerTopicChildren = (parentId) => careerTopics
@@ -4277,8 +4406,8 @@ function App() {
       {menuOpen && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
       <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
         <button className="brand" onClick={() => changePage('Overview')} aria-label="Go to overview">
-          <span className="brand-mark"><span /><span /><span /></span>
-          <span>daymark<span className="brand-period">.</span></span>
+          <img className="brand-mark-image" src="/sajo-sankalp-mark.svg" alt="" />
+          <span className="brand-copy"><strong>SAJO-SANKALP</strong><small>DayMark</small></span>
         </button>
 
         <div className="workspace-switcher">
@@ -4372,18 +4501,13 @@ function App() {
             </div>
             <div className="profile-menu-container" ref={profileContainerRef}>
               <button className="top-avatar" aria-label="Account profile" aria-expanded={profileOpen} onClick={toggleProfile}>
-                <img src={profileAvatar} alt="" />
+                <span aria-hidden="true">S</span>
               </button>
               {profileOpen && <section className="profile-popover" aria-label="Account details">
                 <div className="profile-popover-heading">
-                  <img className="profile-popover-avatar" src={profileAvatar} alt="" />
+                  <span className="profile-popover-avatar" aria-hidden="true">S</span>
                   <div><strong>{profileUser?.user_metadata?.full_name || profileUser?.user_metadata?.name || 'Your account'}</strong><span>{profileUser?.email || session.user.email}</span></div>
                 </div>
-                <div className="profile-photo-actions">
-                  <button type="button" className="small-action" onClick={() => setProfileAvatarPreviewOpen(true)}>View photo</button>
-                  <button type="button" className="small-action" onClick={() => profileAvatarInputRef.current?.click()}>Change photo</button>
-                </div>
-                {profileAvatarError && <p className="profile-popover-error" role="alert">{profileAvatarError}</p>}
                 {profileLoading ? <p className="profile-popover-status" role="status">Loading your Supabase account details…</p>
                   : profileError ? <p className="profile-popover-error" role="alert">{profileError}<button type="button" onClick={loadProfile}>Try again</button></p>
                     : profileUser && <dl className="profile-details">
@@ -4393,7 +4517,6 @@ function App() {
                     </dl>}
                 <button type="button" className="profile-popover-signout" onClick={signOut}>Sign out</button>
               </section>}
-              <input ref={profileAvatarInputRef} className="profile-photo-input" type="file" accept="image/*" onChange={changeProfileAvatar} />
             </div>
           </div>
         </header>
@@ -4406,7 +4529,11 @@ function App() {
               <p className="welcome-subtitle">{activePage === 'Overview' ? 'You’re building a life that feels like yours. Keep going.' : pageSubtitle(activePage)}</p>
             </div>
             {!['Money', 'Gifts & occasions', 'Recipe ideas'].includes(activePage) && !(activePage === 'Personal & life' && personalView !== 'goals') && <button className="primary-button" onClick={openAddIdea}><Icon name="plus" size={17} /> New idea</button>}
-            {activePage === 'Money' && !cloudDataLoading && !cloudLoadError && <button className="primary-button money-dashboard-button" aria-pressed={moneyDashboardOpen} onClick={() => {
+            {activePage === 'Money' && !cloudDataLoading && !cloudLoadError && <button type="button" className="primary-button money-privacy-toggle" aria-pressed={financeDetailsVisible} onClick={toggleFinanceDetails} disabled={financePinConfigured === null || Boolean(financePinStatusError)} title={financePinStatusError || undefined}>
+              <Icon name={financeDetailsVisible ? 'eyeOff' : financePinConfigured ? 'eye' : 'lock'} size={16} />
+              {financeDetailsVisible ? 'Hide details' : financePinConfigured ? 'Unlock details' : 'Set privacy PIN'}
+            </button>}
+            {activePage === 'Money' && financeDetailsVisible && !cloudDataLoading && !cloudLoadError && <button className="primary-button money-dashboard-button" aria-pressed={moneyDashboardOpen} onClick={() => {
               if (!moneyDashboardOpen && selectedMonth === null) {
                 setSelectedMonth(activeMonthIndex)
                 setBudgetDraft(monthlyBudgets[`${selectedYear}-${String(activeMonthIndex + 1).padStart(2, '0')}`]
@@ -4417,8 +4544,8 @@ function App() {
               setTripMoneyAnalysisOpen(false)
               setMoneyDashboardOpen((open) => !open)
             }}><Icon name="grid" size={16} /> {moneyDashboardOpen ? 'Monthly details' : 'Dashboard'}</button>}
-            {activePage === 'Money' && !cloudDataLoading && !cloudLoadError && <button type="button" className="primary-button" aria-pressed={tripMoneyAnalysisOpen} onClick={() => setTripMoneyAnalysisOpen((open) => !open)}><Icon name="globe" size={16} /> {tripMoneyAnalysisOpen ? 'Money entries' : 'Trips'}</button>}
-            {activePage === 'Money' && selectedMonth !== null && !cloudDataLoading && !cloudLoadError && <button className="primary-button" onClick={() => { setTripMoneyAnalysisOpen(false); openMoneyForm() }}><Icon name="plus" size={17} /> Add entry</button>}
+            {activePage === 'Money' && financeDetailsVisible && !cloudDataLoading && !cloudLoadError && <button type="button" className="primary-button" aria-pressed={tripMoneyAnalysisOpen} onClick={() => setTripMoneyAnalysisOpen((open) => !open)}><Icon name="globe" size={16} /> {tripMoneyAnalysisOpen ? 'Money entries' : 'Trips'}</button>}
+            {activePage === 'Money' && financeDetailsVisible && selectedMonth !== null && !cloudDataLoading && !cloudLoadError && <button className="primary-button" onClick={() => { setTripMoneyAnalysisOpen(false); openMoneyForm() }}><Icon name="plus" size={17} /> Add entry</button>}
           </section>
 
           {activePage === 'Personal & life' && <nav className="personal-collection-shortcuts" aria-label="Personal and life collections">
@@ -4454,12 +4581,12 @@ function App() {
           <section className="stats-row" aria-label="Your growth at a glance">
             <article className="stat-card">
               <span className="stat-icon stat-ideas"><Icon name="wallet" size={18} /></span>
-              <div><span className="stat-label">INCOME TRACKED</span><strong>{formatMoney(totalIncome)}</strong></div>
+              <div><span className="stat-label">INCOME TRACKED</span><strong>{financeDetailsVisible ? formatMoney(totalIncome) : '••••'}</strong></div>
               <span className="stat-trend">This month</span>
             </article>
             <article className="stat-card">
               <span className="stat-icon stat-goals"><Icon name="receipt" size={18} /></span>
-              <div><span className="stat-label">SPENDING THIS MONTH</span><strong>{formatMoney(totalOutgoings)}</strong></div>
+              <div><span className="stat-label">SPENDING THIS MONTH</span><strong>{financeDetailsVisible ? formatMoney(totalOutgoings) : '••••'}</strong></div>
               <span className="stat-trend">Card repayments separate</span>
             </article>
             <article className="stat-card">
@@ -4485,9 +4612,22 @@ function App() {
               <p>Check that the Data API is enabled, the required finance, holdings, and subscriptions migrations have been applied, and the tables have signed-in-user RLS policies.</p>
               <button className="primary-button" onClick={() => { setCloudLoadError(''); setCloudRefreshCount((count) => count + 1) }}>Retry connection</button>
             </>}
-          </section> : activePage === 'Money' && <section className="money-page">
+          </section> : activePage === 'Money' && <section className={`money-page${financeDetailsVisible ? '' : ' money-page-locked'}`}>
             <div className={`cloud-sync-status ${cloudLoading ? 'cloud-sync-saving' : ''}`} aria-live="polite"><span /> {cloudLoading ? 'Saving to Supabase…' : realtimeStatus === 'connected' ? `Live sync connected · ${session?.user?.email}` : realtimeStatus === 'connecting' ? 'Connecting live sync…' : `Saved to Supabase · ${session?.user?.email}`}</div>
             {cloudError && <p className="cloud-inline-error" role="alert">{cloudError}</p>}
+            {financePinStatusError && <p className="cloud-inline-error" role="alert">{financePinStatusError} Apply the finance PIN migration, then reload the page.</p>}
+            {!financeDetailsVisible && <div className="money-private-cover" role="status">
+              <span className="money-private-icon"><Icon name={financePinConfigured ? 'lock' : 'eyeOff'} size={22} /></span>
+              <h2>{financePinConfigured === null ? 'Checking your privacy PIN' : financePinConfigured ? 'Your money details are hidden' : 'Set a privacy PIN to continue'}</h2>
+              <p>{financePinConfigured === null
+                ? 'Your finance data stays hidden while we check your PIN settings.'
+                : financePinConfigured
+                  ? 'Enter your separate 4-digit PIN to view payment details. Your account password is unchanged.'
+                  : 'Choose a 4-digit PIN to keep payment amounts and money records out of view until you unlock them.'}</p>
+              <button type="button" className="primary-button" onClick={openFinancePinDialog} disabled={financePinConfigured === null || Boolean(financePinStatusError)}>
+                <Icon name={financePinConfigured ? 'lock' : 'plus'} size={15} /> {financePinConfigured ? 'Unlock money details' : 'Set 4-digit PIN'}
+              </button>
+            </div>}
             {localFinanceBackupAvailable && <div className="local-backup-notice"><p>Previous browser-only finance records were preserved on this device. They have not been imported into Supabase.</p><button onClick={downloadLocalFinanceBackup}>Download backup</button></div>}
             {tripMoneyAnalysisOpen ? tripMoneyAnalysisPanel : <>
             <section className="panel year-ledger">
@@ -5132,9 +5272,14 @@ function App() {
             <section className="panel habit-panel">
               <div className="section-heading">
                 <div><span className="section-kicker">MONEY, MADE CLEARER</span><h2>Payments & spending</h2></div>
-                <button className="round-arrow" aria-label="Open money tracker" onClick={() => changePage('Money')}><Icon name="arrow" size={16} /></button>
+                <div className="overview-money-actions">
+                  <button type="button" className="icon-button money-overview-privacy" aria-label={financeDetailsVisible ? 'Hide payment details' : 'Unlock payment details'} title={financeDetailsVisible ? 'Hide payment details' : 'Unlock payment details'} onClick={toggleFinanceDetails} disabled={financePinConfigured === null || Boolean(financePinStatusError)}>
+                    <Icon name={financeDetailsVisible ? 'eyeOff' : financePinConfigured ? 'eye' : 'lock'} size={17} />
+                  </button>
+                  <button className="round-arrow" aria-label="Open money tracker" onClick={() => changePage('Money')}><Icon name="arrow" size={16} /></button>
+                </div>
               </div>
-              <div className="money-overview"><div><span>Income this month</span><strong>{formatMoney(totalIncome)}</strong></div><div><span>Spending this month</span><strong>{formatMoney(totalOutgoings)}</strong></div></div>
+              <div className="money-overview"><div><span>Income this month</span><strong>{financeDetailsVisible ? formatMoney(totalIncome) : '••••'}</strong></div><div><span>Spending this month</span><strong>{financeDetailsVisible ? formatMoney(totalOutgoings) : '••••'}</strong></div></div>
               <button className="goal-footer" onClick={() => changePage('Money')}>Open money tracker <Icon name="arrow" size={15} /></button>
             </section>
 
@@ -5305,12 +5450,45 @@ function App() {
           <button type="submit" className="primary-button modal-submit" disabled={documentAuthLoading || !documentPassword}><Icon name="lock" size={15} /> {documentAuthLoading ? 'Verifying…' : 'Unlock documents'}</button>
         </form>
       </div>}
-      {profileAvatarPreviewOpen && <div className="modal-backdrop profile-photo-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileAvatarPreviewOpen(false) }}>
-        <section className="profile-photo-preview" role="dialog" aria-modal="true" aria-label="Profile photo">
-          <button type="button" className="modal-close" onClick={() => setProfileAvatarPreviewOpen(false)} aria-label="Close photo preview"><Icon name="close" size={18} /></button>
-          <img src={profileAvatar} alt={`${profileUser?.user_metadata?.full_name || profileUser?.user_metadata?.name || 'Your'} profile photo`} />
-          <button type="button" className="primary-button" onClick={() => { setProfileAvatarPreviewOpen(false); profileAvatarInputRef.current?.click() }}><Icon name="edit" size={15} /> Change photo</button>
-        </section>
+      {financePinDialogMode && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !financePinBusy) closeFinancePinDialog() }}>
+        <form className="idea-modal finance-pin-modal" role="dialog" aria-modal="true" aria-labelledby="finance-pin-title" onSubmit={submitFinancePin}>
+          <button type="button" className="modal-close" onClick={closeFinancePinDialog} aria-label="Close PIN dialog" disabled={financePinBusy}><Icon name="close" size={18} /></button>
+          <div className="modal-mark money-modal-mark"><Icon name={financePinDialogMode === 'unlock' ? 'lock' : 'eyeOff'} size={21} /></div>
+          <span className="section-kicker">PRIVATE MONEY DETAILS</span>
+          <h2 id="finance-pin-title">{financePinDialogMode === 'setup' ? 'Set your finance PIN'
+            : financePinDialogMode === 'unlock' ? 'Unlock your money details'
+              : financePinDialogMode === 'forgot' ? 'Reset your finance PIN'
+                : financePinDialogMode === 'waiting' ? 'Check your email'
+                  : 'Choose a new finance PIN'}</h2>
+          <p>{financePinDialogMode === 'setup'
+            ? 'Create a separate 4-digit PIN. It is not your account password.'
+            : financePinDialogMode === 'unlock'
+              ? 'Enter your 4-digit PIN to show payment amounts and records.'
+              : financePinDialogMode === 'forgot'
+                ? `We’ll email a one-time sign-in link to ${session?.user?.email || 'your account email'} so you can reset this PIN. Your password will not change.`
+                : financePinDialogMode === 'waiting'
+                  ? financePinRecoveryNotice
+                  : 'Your email link is verified. Choose a new 4-digit PIN; your account password will not change.'}</p>
+          {['setup', 'unlock', 'reset'].includes(financePinDialogMode) && <>
+            <label htmlFor="finance-pin">{financePinDialogMode === 'unlock' ? '4-digit PIN' : 'New 4-digit PIN'}</label>
+            <input id="finance-pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="one-time-code" autoFocus value={financePin} onChange={(event) => setFinancePin(event.target.value.replace(/\D/g, '').slice(0, 4))} aria-describedby="finance-pin-hint" required />
+            <p id="finance-pin-hint" className="finance-pin-hint">Use exactly four numbers.</p>
+            {['setup', 'reset'].includes(financePinDialogMode) && <>
+              <label htmlFor="finance-pin-confirm">Confirm PIN</label>
+              <input id="finance-pin-confirm" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" value={financePinConfirmation} onChange={(event) => setFinancePinConfirmation(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
+            </>}
+          </>}
+          {financePinError && <p className="cloud-inline-error finance-pin-error" role="alert">{financePinError}</p>}
+          {financePinDialogMode === 'unlock' && <button type="button" className="small-action finance-pin-forgot" onClick={() => { setFinancePinDialogMode('forgot'); setFinancePin(''); setFinancePinError('') }}>Forgot PIN?</button>}
+          {financePinDialogMode === 'waiting' && <button type="button" className="small-action finance-pin-forgot" onClick={() => { setFinancePinDialogMode('forgot'); setFinancePinError('') }}>Send another link</button>}
+          {financePinDialogMode !== 'waiting' && <button type="submit" className="primary-button modal-submit" disabled={financePinBusy}>
+            <Icon name={financePinBusy ? 'clock' : financePinDialogMode === 'unlock' ? 'lock' : 'check'} size={15} />
+            {financePinBusy ? 'Please wait…' : financePinDialogMode === 'setup' ? 'Save PIN'
+              : financePinDialogMode === 'unlock' ? 'Unlock details'
+                : financePinDialogMode === 'forgot' ? 'Email reset link'
+                  : 'Save new PIN'}
+          </button>}
+        </form>
       </div>}
       {otherSpendingsOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setOtherSpendingsOpen(false) }}>
         <section className="idea-modal spending-details-modal" role="dialog" aria-modal="true" aria-labelledby="other-spendings-title">

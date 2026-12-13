@@ -9,7 +9,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Daymark — your personal growth space',
+        name: 'Sajo-Sankalp — DayMark',
         short_name: 'Daymark',
         description: 'A personal space for money, goals, habits, trips, and the things you are growing into.',
         theme_color: '#f7f8f5',
