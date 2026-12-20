@@ -14,11 +14,6 @@
 .studio-table td { padding: 11px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .studio-table tbody tr:last-child td { border-bottom: 0; }
 .studio-table a { color: var(--green); font-weight: 600; }
-.studio-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.studio-views { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; color: #536258; font-size: 12px; }
-.studio-views .studio-error { margin: 0; }
-.studio-views button { min-height: 32px; padding: 4px 10px; border: 1px solid #dfe6dd; border-radius: 6px; background: #f7f8f5; color: var(--green-dark); cursor: pointer; font: inherit; font-weight: 600; }
-.studio-views button:disabled { opacity: .6; cursor: default; }
 .studio-bad-link { color: #a33b2f; }
 .studio-title { min-width: 150px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .studio-notes { max-width: 260px; overflow-wrap: anywhere; white-space: pre-line; }
@@ -29,7 +24,7 @@
 .studio-actions button { min-height: 28px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: #66736a; cursor: pointer; font-size: 12px; vertical-align: middle; }
 .studio-actions button:disabled { opacity: .35; cursor: not-allowed; }
 .studio-actions button:hover:enabled { background: #f0f4ee; color: var(--green-dark); }
-.studio-tab:focus-visible, .studio-views button:focus-visible, .studio-filters :focus-visible, .studio-status:focus-visible, .studio-modal select:focus-visible { outline: 3px solid #9ac9ac; outline-offset: 2px; }
+.studio-tab:focus-visible, .studio-filters :focus-visible, .studio-status:focus-visible, .studio-modal select:focus-visible { outline: 3px solid #9ac9ac; outline-offset: 2px; }
 .studio-error { margin: 8px 0; color: #a33b2f; font-size: 12px; }
 .studio-modal select { width: 100%; padding: 10px 11px; border: 1px solid #e6eae4; border-radius: 7px; background: #fbfcfa; color: #3e4c42; font: inherit; font-size: 11px; }
 .studio-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -45,6 +40,6 @@
   .studio-title { font-size: 14px; }
   .studio-actions { justify-content: flex-end; }
   .studio-actions button { min-height: 40px; min-width: 44px; }
-  .studio-tab, .studio-views button { min-height: 40px; }
+  .studio-tab { min-height: 40px; }
   .studio-filters input, .studio-filters select, .studio-modal input, .studio-modal select, .studio-modal textarea { font-size: 16px; }
 }

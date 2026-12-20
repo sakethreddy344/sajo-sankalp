@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { cleanVideoLink, youtubeId } from './videoLink'
+import { cleanVideoLink } from './videoLink'
 import './ClaudeStudio.css'
 
 const defaultCategories = ['Travel & Exploration', 'Real People & Human Stories', 'Mythology & Ancient Culture', 'History & Lost Civilisations', 'Mysteries & Investigations', 'AI, Science & Future', 'Interesting Facts & Knowledge']
@@ -46,15 +46,6 @@ const tabs = [
   },
 ]
 
-const viewsEveryMs = 60000
-
-async function loadViews(ids) {
-  const { data, error } = await supabase.functions.invoke('youtube-stats', { body: { ids } })
-  if (!error) return data.views
-  const details = await error.context?.json?.().catch(() => null)
-  throw new Error(details?.error || 'View counts are not available. Check that the youtube-stats function is deployed in Supabase.')
-}
-
 const columnsOf = (tab) => ['id', ...tab.fields.map((field) => field.key), 'created_at'].join(', ')
 const nameOf = (tab, row) => row[tab.fields[0].key]
 
@@ -82,11 +73,6 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
-  const [views, setViews] = useState({})
-  const [viewsCheckedAt, setViewsCheckedAt] = useState(null)
-  const [viewsError, setViewsError] = useState('')
-  const [viewsLoading, setViewsLoading] = useState(false)
-  const [viewsRefresh, setViewsRefresh] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -110,37 +96,6 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
       })
     return () => { active = false }
   }, [userId, reload])
-
-  const videoIds = [...new Set((rowsByTab.videos || []).map((video) => youtubeId(video.link)).filter(Boolean))].sort().join(',')
-
-  // Ask YouTube when the Videos tab opens, then every minute while the page is on screen.
-  useEffect(() => {
-    if (tabId !== 'videos' || !videoIds) return undefined
-    let active = true
-    const check = async () => {
-      if (document.hidden) return
-      setViewsLoading(true)
-      try {
-        const latest = await loadViews(videoIds.split(','))
-        if (!active) return
-        setViews(latest)
-        setViewsCheckedAt(new Date())
-        setViewsError('')
-      } catch (error) {
-        if (active) setViewsError(error.message)
-      } finally {
-        if (active) setViewsLoading(false)
-      }
-    }
-    check()
-    const timer = setInterval(check, viewsEveryMs)
-    document.addEventListener('visibilitychange', check)
-    return () => {
-      active = false
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', check)
-    }
-  }, [tabId, videoIds, viewsRefresh])
 
   const tab = tabs.find((item) => item.id === tabId)
   const rows = rowsByTab[tabId] || []
@@ -225,13 +180,6 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
     if (deleted) changeRows(tab.id, (current) => current.filter((item) => item.id !== row.id))
   }
 
-  const renderViews = (video) => {
-    const id = youtubeId(video.link)
-    if (!id || !viewsCheckedAt) return '–'
-    if (!(id in views)) return <span title="YouTube shows no public video for this link. It may be private, deleted or mistyped.">Not public</span>
-    return views[id] === null ? 'Hidden' : views[id].toLocaleString('en-IN')
-  }
-
   const renderCell = (field, row, busy) => {
     const value = row[field.key]
     if (field.type === 'status') return <select className={`studio-status studio-status-${value.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Status of ${nameOf(tab, row)}`} value={value} disabled={busy} onChange={(event) => changeStatus(row, event.target.value)}>{field.options.map((option) => <option key={option}>{option}</option>)}</select>
@@ -270,11 +218,6 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
       </div>
       {actionError && <p className="studio-error" role="alert">{actionError}</p>}
       {tab.id === 'categories' && rows.length > 0 && mixTotal !== 100 && <p className="studio-hint">The mix adds up to {mixTotal}%, not 100%.</p>}
-      {tab.id === 'videos' && videoIds && <div className="studio-views" role="status">
-        {viewsCheckedAt && <span><strong>{Object.values(views).reduce((sum, count) => sum + (count || 0), 0).toLocaleString('en-IN')}</strong> YouTube views, checked at {viewsCheckedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
-        {viewsError && <span className="studio-error">{viewsError}</span>}
-        <button type="button" onClick={() => setViewsRefresh((count) => count + 1)} disabled={viewsLoading}>{viewsLoading ? 'Checking…' : 'Refresh views'}</button>
-      </div>}
       {tab.filters && rows.length > 0 && <div className="studio-filters">
         <input type="search" aria-label="Search topics" placeholder="Search topics or notes" value={search} onChange={(event) => setSearch(event.target.value)} />
         <select aria-label="Show category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">All categories</option>{topicCategories.map((name) => <option key={name}>{name}</option>)}</select>
@@ -286,7 +229,7 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
         : rows.length === 0 ? <div className="empty-state"><strong>Nothing here yet</strong><span>Press Add {tab.one} to start this table.</span></div>
         : visibleRows.length === 0 ? <div className="empty-state"><strong>No {tab.label.toLowerCase()} match</strong></div>
         : <div className="studio-table-wrap"><table className="studio-table">
-          <thead><tr>{tab.fields.map((field) => <th key={field.key}>{field.heading || field.label}</th>)}{tab.id === 'categories' && <th>Topics</th>}{tab.id === 'videos' && <th>Views</th>}<th><span className="studio-sr-only">Actions</span></th></tr></thead>
+          <thead><tr>{tab.fields.map((field) => <th key={field.key}>{field.heading || field.label}</th>)}{tab.id === 'categories' && <th>Topics</th>}<th><span className="studio-sr-only">Actions</span></th></tr></thead>
           <tbody>{visibleRows.map((row) => {
             const busy = busyIds.includes(row.id)
             const name = nameOf(tab, row)
@@ -294,7 +237,6 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
             return <tr key={row.id}>
               {tab.fields.map((field, index) => <td key={field.key} data-label={index ? field.label : undefined} className={index === 0 ? 'studio-title' : field.type === 'notes' ? 'studio-notes' : undefined}>{renderCell(field, row, busy)}</td>)}
               {tab.id === 'categories' && <td data-label="Topics">{loadErrors.topics ? '–' : countIn('topics', name)}</td>}
-              {tab.id === 'videos' && <td data-label="Views" className="studio-count">{renderViews(row)}</td>}
               <td className="studio-actions">
                 <button type="button" onClick={() => openForm(row)} disabled={busy} aria-label={`Edit ${name}`}>Edit</button>
                 <button type="button" onClick={() => deleteRow(row)} disabled={busy || inUse} title={inUse ? 'Move its topics and videos to another category first' : undefined} aria-label={`Delete ${name}`}><Icon name="trash" size={15} /></button>

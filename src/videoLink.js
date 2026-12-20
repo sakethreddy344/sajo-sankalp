@@ -23,7 +23,3 @@ export function cleanVideoLink(value) {
   if (!/^[\w-]{11}$/.test(id || '')) return null
   return path[0] === 'shorts' ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`
 }
-
-export function youtubeId(value) {
-  return cleanVideoLink(value)?.match(/^https:\/\/www\.youtube\.com\/(?:shorts\/|watch\?v=)([\w-]{11})$/)?.[1] || ''
-}
