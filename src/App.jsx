@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AIAssistant from './AIAssistant'
+import ClaudeStudio from './ClaudeStudio'
 import useConfirmDialog from './ConfirmDialog'
 import { buildAiContext } from './aiContext'
 import { fromCardRow, fromChitFundRow, fromEmiRow, fromMoneyEntryRow, toCardRow, toChitFundRow, toEmiRow, toMoneyEntryRow } from './moneyData'
@@ -118,6 +119,7 @@ const navItems = [
   { id: 'Business exploration', icon: 'lightbulb', count: 'ideas' },
   { id: 'Journal', icon: 'journal' },
   { id: 'Habits', icon: 'habits' },
+  { id: 'Claude Studio', icon: 'spark' },
 ]
 
 function usePersistentState(key, initialValue) {
@@ -4527,7 +4529,7 @@ function App() {
               <h1>{activePage === 'Overview' ? `${greeting}, Sankalp` : activePage}<span className="wave">{activePage === 'Overview' ? ' ✳' : ''}</span></h1>
               <p className="welcome-subtitle">{activePage === 'Overview' ? 'You’re building a life that feels like yours. Keep going.' : pageSubtitle(activePage)}</p>
             </div>
-            {!['Money', 'Gifts & occasions', 'Recipe ideas'].includes(activePage) && !(activePage === 'Personal & life' && personalView !== 'goals') && <button className="primary-button" onClick={openAddIdea}><Icon name="plus" size={17} /> New idea</button>}
+            {!['Money', 'Gifts & occasions', 'Recipe ideas', 'Claude Studio'].includes(activePage) && !(activePage === 'Personal & life' && personalView !== 'goals') && <button className="primary-button" onClick={openAddIdea}><Icon name="plus" size={17} /> New idea</button>}
             {activePage === 'Money' && !cloudDataLoading && !cloudLoadError && <button type="button" className="primary-button money-privacy-toggle" aria-pressed={financeDetailsVisible} onClick={toggleFinanceDetails} disabled={financePinConfigured === null || Boolean(financePinStatusError)} title={financePinStatusError || undefined}>
               <Icon name={financeDetailsVisible ? 'eyeOff' : financePinConfigured ? 'eye' : 'lock'} size={16} />
               {financeDetailsVisible ? 'Hide details' : financePinConfigured ? 'Unlock details' : 'Set privacy PIN'}
@@ -5224,6 +5226,8 @@ function App() {
             </>}
           </section>}
 
+          {activePage === 'Claude Studio' && <ClaudeStudio key={session.user.id} userId={session.user.id} confirmAction={confirmAction} Icon={Icon} />}
+
           {activePage === 'Business exploration' && <section className="panel business-panel">
             <div className="section-heading"><div><span className="section-kicker">YOUR BUSINESS EXPLORATION</span><h2>Ideas to investigate <span className="heading-count">{ideas.length}</span></h2></div><button className="primary-button money-add-button" onClick={openAddIdea}><Icon name="plus" size={15} /> New business idea</button></div>
             <p className="focus-intro">Choose an idea to open its private R&D notes. Capture research, questions, points to explore, and supporting images in one place.</p>
@@ -5598,6 +5602,7 @@ function pageSubtitle(page) {
     'Gifts & occasions': 'Remember important dates, thoughtful gift ideas, and celebration plans.',
     'Recipe ideas': 'Save recipes you want to try and the details you’ll need to make them again.',
     Journal: 'A private place to notice, reflect, and remember.',
+    'Claude Studio': 'Keep track of your videos, from idea to published.',
     Habits: 'Tiny rituals that make your days feel a little more like yours.',
   }
   return descriptions[page] || 'A calm space for all the things you’re growing.'

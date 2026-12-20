@@ -25,6 +25,12 @@ Deploy the function with `supabase functions deploy ai-assistant`, then set `GRO
 
 Assistant system prompts are maintained in [`supabase/functions/_shared/ai-prompts.ts`](./supabase/functions/_shared/ai-prompts.ts). Edit that file to adjust money analysis, trip analysis, or general chat behavior, then redeploy the function for the change to take effect.
 
+## Claude Studio
+
+The Claude Studio page keeps tables of videos, topics, categories and shows. Run [`supabase/migrations/20261220000000_studio_videos.sql`](./supabase/migrations/20261220000000_studio_videos.sql) and then [`supabase/migrations/20261220000001_studio_planning.sql`](./supabase/migrations/20261220000001_studio_planning.sql) in the Supabase SQL Editor before using it.
+
+View counts for YouTube links come from the `youtube-stats` Edge Function. Create a YouTube Data API v3 key in Google Cloud, save it as the Supabase Function secret `YOUTUBE_API_KEY` (never in a `VITE_` variable), and deploy the function with `supabase functions deploy youtube-stats`. Without it the page still works and only the view counts are missing.
+
 ## Business exploration notes
 
 Business exploration notes are saved per idea in the `business_exploration_notes` Supabase table. Attached images are stored in the private `business-exploration-images` Storage bucket; the table keeps their paths. Row-level security policies restrict notes and images to their signed-in owner.

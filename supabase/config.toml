@@ -1,2 +1,5 @@
 [functions.ai-assistant]
 verify_jwt = true
+
+[functions.youtube-stats]
+verify_jwt = true
