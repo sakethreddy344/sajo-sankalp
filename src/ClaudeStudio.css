@@ -17,6 +17,7 @@
 .studio-bad-link { color: #a33b2f; }
 .studio-title { min-width: 150px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .studio-notes { max-width: 260px; overflow-wrap: anywhere; white-space: pre-line; }
+.studio-date { white-space: nowrap; font-weight: 600; }
 .studio-status { padding: 4px 6px; border: 1px solid #dfe6dd; border-radius: 6px; background: #f7f8f5; color: #3e4c42; font: inherit; font-weight: 600; cursor: pointer; }
 .studio-status-published, .studio-status-posted, .studio-status-done { border-color: #c9e2cf; background: #edf5ee; color: var(--green-dark); }
 .studio-status-review, .studio-status-in-progress { border-color: #efdfb4; background: #fdf7e5; color: #765912; }

@@ -5,6 +5,12 @@ import './ClaudeStudio.css'
 
 const defaultCategories = ['Travel & Exploration', 'Real People & Human Stories', 'Mythology & Ancient Culture', 'History & Lost Civilisations', 'Mysteries & Investigations', 'AI, Science & Future', 'Interesting Facts & Knowledge']
 
+// The database stores the id, so a channel can get a new name here without changing any rows.
+const channels = [
+  { id: 'life', label: 'LifeWithSaketh' },
+  { id: 'story', label: 'Mythology channel (new)' },
+]
+
 // One entry per tab. The first field is the row's name.
 const tabs = [
   {
@@ -19,9 +25,11 @@ const tabs = [
     ],
   },
   {
-    id: 'topics', label: 'Topics', one: 'topic', table: 'studio_topics', newestFirst: true, filters: true,
+    id: 'topics', label: 'Topics', one: 'topic', table: 'studio_topics', newestFirst: true, filters: true, byDate: 'publish_on',
     fields: [
       { key: 'title', label: 'Topic', required: true, max: 200 },
+      { key: 'publish_on', label: 'Date', type: 'date' },
+      { key: 'channel', label: 'Channel', type: 'channel', hidden: true },
       { key: 'category', label: 'Category', type: 'category' },
       { key: 'format', label: 'Format', type: 'select', options: ['', 'Long', 'Reel/Short', 'Long + Reel'] },
       { key: 'status', label: 'Status', type: 'status', options: ['Idea', 'Planned', 'In progress', 'Done', 'Posted'] },
@@ -48,10 +56,19 @@ const tabs = [
 
 const columnsOf = (tab) => ['id', ...tab.fields.map((field) => field.key), 'created_at'].join(', ')
 const nameOf = (tab, row) => row[tab.fields[0].key]
+const showDate = (value) => new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+// Earliest date first; rows without a date go last.
+const sortByDate = (rows, key) => [...rows].sort((a, b) => (a[key] || '9999').localeCompare(b[key] || '9999'))
+
+function cleanValue(type, value) {
+  if (type === 'percent') return Number(value)
+  if (type === 'date') return value || null
+  return value.trim()
+}
 
 function loadErrorMessage(tab, error) {
-  return ['42P01', 'PGRST205'].includes(error.code)
-    ? `The ${tab.table} table is not in your database yet. Run the Claude Studio migrations in Supabase first.`
+  return ['42P01', '42703', 'PGRST205'].includes(error.code)
+    ? `The ${tab.table} table is missing or out of date in your database. Run the Claude Studio migrations in Supabase first.`
     : `Could not load this table: ${error.message}`
 }
 
@@ -70,6 +87,7 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [busyIds, setBusyIds] = useState([])
+  const [channel, setChannel] = useState('life')
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -99,6 +117,7 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
 
   const tab = tabs.find((item) => item.id === tabId)
   const rows = rowsByTab[tabId] || []
+  const shownFields = tab.fields.filter((field) => !field.hidden)
   const loadError = loadErrors[tabId]
   const savedCategories = (rowsByTab.categories || []).map((category) => category.name)
   const categoryNames = savedCategories.length ? savedCategories : defaultCategories
@@ -106,11 +125,13 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
   const countIn = (id, category) => (rowsByTab[id] || []).filter((row) => row.category === category).length
   const mixTotal = (rowsByTab.categories || []).reduce((sum, category) => sum + category.mix_percent, 0)
   const searchText = search.trim().toLowerCase()
-  const visibleRows = tab.filters
-    ? rows.filter((row) => (!categoryFilter || row.category === categoryFilter)
+  const channelRows = tab.filters ? rows.filter((row) => row.channel === channel) : rows
+  const matchingRows = tab.filters
+    ? channelRows.filter((row) => (!categoryFilter || row.category === categoryFilter)
       && (!statusFilter || row.status === statusFilter)
       && (!searchText || `${row.title} ${row.notes}`.toLowerCase().includes(searchText)))
     : rows
+  const visibleRows = tab.byDate ? sortByDate(matchingRows, tab.byDate) : matchingRows
   const topicCategories = [...new Set([...categoryNames, ...(rowsByTab.topics || []).map((row) => row.category)])]
 
   const changeRows = (id, change) => setRowsByTab((current) => ({ ...current, [id]: change(current[id] || []) }))
@@ -126,13 +147,14 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
     setDraft(Object.fromEntries(tab.fields.map((field) => {
       if (field.type === 'category') return [field.key, (tab.filters && categoryFilter) || categoryNames[0]]
       if (field.type === 'percent') return [field.key, 0]
+      if (field.type === 'channel') return [field.key, channel]
       return [field.key, field.options?.[0] ?? '']
     })))
   }
 
   const saveRow = async (event) => {
     event.preventDefault()
-    const values = Object.fromEntries(tab.fields.map(({ key, type }) => [key, type === 'percent' ? Number(draft[key]) : draft[key].trim()]))
+    const values = Object.fromEntries(tab.fields.map(({ key, type }) => [key, cleanValue(type, draft[key])]))
     if (!nameOf(tab, values)) return setFormError(`Enter a ${tab.one} name.`)
     if (values.link) {
       values.link = cleanVideoLink(values.link)
@@ -189,19 +211,22 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
       return value ? <span className="studio-bad-link">Not a video link</span> : '–'
     }
     if (field.type === 'percent') return `${value}%`
+    if (field.type === 'date') return value ? showDate(value) : '–'
     return value || '–'
   }
 
   const renderInput = (field, isFirst) => {
     const shared = {
       id: `studio-${field.key}`,
-      value: draft[field.key],
+      value: draft[field.key] ?? '',
       disabled: saving,
       onChange: (event) => setDraft((current) => ({ ...current, [field.key]: event.target.value })),
     }
     if (field.type === 'notes') return <textarea {...shared} rows={4} maxLength={field.max} />
     if (field.type === 'percent') return <input {...shared} type="number" min={0} max={100} step={1} required />
     if (field.type === 'link') return <input {...shared} inputMode="url" maxLength={field.max} placeholder="Paste the YouTube or Instagram link" />
+    if (field.type === 'date') return <input {...shared} type="date" />
+    if (field.type === 'channel') return <select {...shared}>{channels.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
     const options = field.type === 'category' ? [...new Set([...categoryNames, draft[field.key]])] : field.options
     if (options) return <select {...shared}>{options.map((option) => <option key={option} value={option}>{option || 'Not decided'}</option>)}</select>
     return <input {...shared} autoFocus={isFirst} required={field.required} maxLength={field.max} />
@@ -212,13 +237,16 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
       <div className="studio-tabs" role="group" aria-label="Claude Studio tables">
         {tabs.map((item) => <button key={item.id} type="button" className="studio-tab" aria-pressed={item.id === tabId} onClick={() => openTab(item.id)}>{item.label}{!loading && !loadErrors[item.id] && <span>{rowsByTab[item.id].length}</span>}</button>)}
       </div>
+      {tab.filters && <div className="studio-tabs" role="group" aria-label="Channel">
+        {channels.map((item) => <button key={item.id} type="button" className="studio-tab" aria-pressed={item.id === channel} onClick={() => setChannel(item.id)}>{item.label}{!loading && !loadError && <span>{rows.filter((row) => row.channel === item.id).length}</span>}</button>)}
+      </div>}
       <div className="section-heading">
-        <div><span className="section-kicker">LIFEWITHSAKETH</span><h2>{tab.label}</h2></div>
+        <div><span className="section-kicker">{tab.filters && channel === 'story' ? 'MYTHOLOGY CHANNEL' : 'LIFEWITHSAKETH'}</span><h2>{tab.label}</h2></div>
         <button type="button" className="primary-button" onClick={() => openForm()} disabled={loading || Boolean(loadError)}><Icon name="plus" size={15} /> Add {tab.one}</button>
       </div>
       {actionError && <p className="studio-error" role="alert">{actionError}</p>}
       {tab.id === 'categories' && rows.length > 0 && mixTotal !== 100 && <p className="studio-hint">The mix adds up to {mixTotal}%, not 100%.</p>}
-      {tab.filters && rows.length > 0 && <div className="studio-filters">
+      {tab.filters && channelRows.length > 0 && <div className="studio-filters">
         <input type="search" aria-label="Search topics" placeholder="Search topics or notes" value={search} onChange={(event) => setSearch(event.target.value)} />
         <select aria-label="Show category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">All categories</option>{topicCategories.map((name) => <option key={name}>{name}</option>)}</select>
         <select aria-label="Show status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option>{tab.fields.find((field) => field.key === 'status').options.map((status) => <option key={status}>{status}</option>)}</select>
@@ -226,16 +254,16 @@ export default function ClaudeStudio({ userId, confirmAction, Icon }) {
 
       {loading ? <div className="empty-state" role="status"><strong>Loading your studio…</strong></div>
         : loadError ? <div className="empty-state" role="alert"><strong>{loadError}</strong><button type="button" className="primary-button" onClick={() => { setLoading(true); setReload((count) => count + 1) }}>Try again</button></div>
-        : rows.length === 0 ? <div className="empty-state"><strong>Nothing here yet</strong><span>Press Add {tab.one} to start this table.</span></div>
+        : channelRows.length === 0 ? <div className="empty-state"><strong>Nothing here yet</strong><span>Press Add {tab.one} to start this table.</span></div>
         : visibleRows.length === 0 ? <div className="empty-state"><strong>No {tab.label.toLowerCase()} match</strong></div>
         : <div className="studio-table-wrap"><table className="studio-table">
-          <thead><tr>{tab.fields.map((field) => <th key={field.key}>{field.heading || field.label}</th>)}{tab.id === 'categories' && <th>Topics</th>}<th><span className="studio-sr-only">Actions</span></th></tr></thead>
+          <thead><tr>{shownFields.map((field) => <th key={field.key}>{field.heading || field.label}</th>)}{tab.id === 'categories' && <th>Topics</th>}<th><span className="studio-sr-only">Actions</span></th></tr></thead>
           <tbody>{visibleRows.map((row) => {
             const busy = busyIds.includes(row.id)
             const name = nameOf(tab, row)
             const inUse = tab.id === 'categories' && (!usageKnown || countIn('topics', name) + countIn('videos', name) > 0)
             return <tr key={row.id}>
-              {tab.fields.map((field, index) => <td key={field.key} data-label={index ? field.label : undefined} className={index === 0 ? 'studio-title' : field.type === 'notes' ? 'studio-notes' : undefined}>{renderCell(field, row, busy)}</td>)}
+              {shownFields.map((field, index) => <td key={field.key} data-label={index ? field.label : undefined} className={index === 0 ? 'studio-title' : field.type === 'notes' ? 'studio-notes' : field.type === 'date' ? 'studio-date' : undefined}>{renderCell(field, row, busy)}</td>)}
               {tab.id === 'categories' && <td data-label="Topics">{loadErrors.topics ? '–' : countIn('topics', name)}</td>}
               <td className="studio-actions">
                 <button type="button" onClick={() => openForm(row)} disabled={busy} aria-label={`Edit ${name}`}>Edit</button>

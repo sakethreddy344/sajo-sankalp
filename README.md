@@ -27,7 +27,7 @@ Assistant system prompts are maintained in [`supabase/functions/_shared/ai-promp
 
 ## Claude Studio
 
-The Claude Studio page keeps tables of videos, topics, categories and shows. Run [`supabase/migrations/20261220000000_studio_videos.sql`](./supabase/migrations/20261220000000_studio_videos.sql) and then [`supabase/migrations/20261220000001_studio_planning.sql`](./supabase/migrations/20261220000001_studio_planning.sql) in the Supabase SQL Editor before using it.
+The Claude Studio page keeps tables of videos, topics, categories and shows. Run [`supabase/migrations/20261220000000_studio_videos.sql`](./supabase/migrations/20261220000000_studio_videos.sql), [`supabase/migrations/20261220000001_studio_planning.sql`](./supabase/migrations/20261220000001_studio_planning.sql) and then [`supabase/migrations/20261221000000_studio_topic_schedule.sql`](./supabase/migrations/20261221000000_studio_topic_schedule.sql) in the Supabase SQL Editor before using it.
 
 ## Business exploration notes
 
